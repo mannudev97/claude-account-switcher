@@ -1,5 +1,7 @@
 # claude-account-switcher
 
+> **⏸ Paused (December 2026).** Anthropic's [Claude Code legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance) says developers *"may not collect, store, or intermediate Claude.ai credentials or session tokens."* This tool stores copies of your Claude Code login in your Mac's Keychain so it can switch accounts. It isn't clear whether that rule covers a local tool used only for your own accounts, so I've asked Anthropic. Until they answer, the npm package is marked deprecated and new installs aren't recommended. If you already use it, it keeps working; to remove it, see [Uninstall](#uninstall).
+
 Switch **terminal `claude`** between **your own** Claude Code accounts on macOS (for example personal and work) **without losing your conversations or memory**, and without signing in through the browser each time.
 
 Terminal `claude` can already switch with `/logout` and `/login`. This tool keeps each account's login saved, so switching is one click or one command, and shows each account's usage.
