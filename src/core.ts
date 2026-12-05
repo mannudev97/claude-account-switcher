@@ -510,7 +510,11 @@ export async function switchProfile(
   else notes.push("Keychain: no saved login in this profile; you may need to sign in");
 
   await setState({ activeProfile: name, lastSwitchedAt: new Date().toISOString() });
-  notes.push("", "Quit Claude Code completely (Cmd+Q) and reopen it for the switch to apply.");
+  notes.push(
+    "",
+    "Start any open terminal `claude` sessions again to use the new account.",
+    "The Claude Desktop app (chat and Code tab) uses its own sign-in and isn't changed by this; switch it with Log out in the app.",
+  );
   return [`Switched to "${name}" (${opts.full ? "full" : "auth-only"}).`, ...notes].join("\n");
 }
 
@@ -566,8 +570,19 @@ export async function currentInfo(): Promise<Record<string, unknown>> {
   const keychain: string[] = [];
   for (const svc of CLAUDE_KEYCHAIN_SERVICES) if (await secHas(svc)) keychain.push(svc);
   const id = identity(cfg);
+  let warning: string | null = null;
+  if (st.activeProfile && (await exists(profileDir(st.activeProfile)))) {
+    const meta = await readJson<ProfileMeta>(path.join(profileDir(st.activeProfile), "meta.json"));
+    if (meta?.accountHint && id.email && meta.accountHint !== id.email) {
+      warning =
+        `Claude Code's settings show ${id.email}, not profile "${st.activeProfile}" (${meta.accountHint}). ` +
+        "This has been seen after using the Claude Desktop app. " +
+        `Run: claude-switch ${st.activeProfile}   (before using terminal claude)`;
+    }
+  }
   return {
     activeProfile: st.activeProfile,
+    warning,
     lastSwitchedAt: st.lastSwitchedAt ?? null,
     email: id.email ?? null,
     userID: id.userID ?? null,

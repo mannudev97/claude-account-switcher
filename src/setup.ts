@@ -155,11 +155,12 @@ export async function setup(opts: { mcp?: boolean; statusLine?: boolean; menuBar
   log();
   if (opts.menuBar !== false) await setupMenuBar();
   log();
-  log("Done. Restart Claude Code (Cmd+Q, reopen) to load it.");
+  log("Done. Start terminal `claude` again (and restart the Claude app) to load it.");
   log();
   log("Next steps:");
   log("  1) Save the account you're signed into:      claude-switch save work");
   log("  2) Sign in with your other account, then:    claude-switch save personal");
-  log("  3) Switch any time (menu bar icon, or):      claude-switch work");
+  log("  3) Switch terminal claude (menu bar icon, or): claude-switch work");
   log("     Conversations and memory stay; only the login changes.");
+  log("     The Claude Desktop app keeps its own sign-in: switch it with Log out in the app.");
 }

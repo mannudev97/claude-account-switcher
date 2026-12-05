@@ -5,15 +5,14 @@
  */
 
 import * as core from "./core.js";
-import * as app from "./app.js";
 import { setup } from "./setup.js";
 
 const HELP = `claude-switch — switch between your own Claude Code accounts on macOS
 Your conversations and memory stay on this Mac; by default only the login changes.
 
 Quick switch:
-  <name>                       close the Claude app, switch to profile <name>,
-                               and reopen it (same as: use <name> --restart)
+  <name>                       switch terminal claude to profile <name>
+                               (same as: use <name>)
 
 Commands:
   setup                        after installing: register with Claude Code, turn
@@ -28,7 +27,6 @@ Commands:
                                flags: --full         also swap conversations
                                                      (the current ones are saved
                                                      to the outgoing profile first)
-                                      --restart     close and reopen the Claude app
                                       --no-backup
   backup [label]               back up config + conversations now
   statusline                   status line command for Claude Code (records
@@ -36,13 +34,13 @@ Commands:
                                install.sh)
   delete <name> [--force]      remove a profile and its saved login
 
-Without --restart, quit Claude Code (Cmd+Q) before switching and reopen it after.
+Switching changes the login used by terminal claude. The Claude Desktop app
+(chat and Code tab) always uses its own sign-in: switch it with Log out in the app.
 `;
 
 async function main(): Promise<void> {
   const [, , cmd, ...rest] = process.argv;
   const flags = new Set(rest.filter((a) => a.startsWith("--")).map((a) => a.split("=")[0]));
-  const delayMs = Number(rest.find((a) => a.startsWith("--delay="))?.split("=")[1]) || 0;
   const args = rest.filter((a) => !a.startsWith("--"));
   const need = (usage: string) => {
     if (!args[0]) throw new Error(`Usage: claude-switch ${usage}`);
@@ -57,10 +55,14 @@ async function main(): Promise<void> {
         // Used by the menu bar app. No tokens: account email and profile names only.
         const info = await core.currentInfo();
         const usage = await core.readUsage();
+        const active = profiles.find((p) => p.active);
         console.log(
           JSON.stringify({
             email: info.email ?? null,
             activeProfile: info.activeProfile ?? null,
+            // ~/.claude.json's account no longer matches the active profile (seen after
+            // using the Desktop app). Tell the menu so it can warn.
+            mismatch: Boolean(active?.accountHint && info.email && active.accountHint !== info.email),
             profiles: profiles.map((p) => ({
               name: p.name,
               accountHint: p.accountHint ?? null,
@@ -99,13 +101,8 @@ async function main(): Promise<void> {
         throw new Error("--symlink was removed: it hid ~/.claude settings and plugins. Use the default or --full.");
       }
       {
-        const name = need("use <name> [--full] [--restart] [--no-backup]");
-        const opts = { full: flags.has("--full"), backup: !flags.has("--no-backup") };
-        console.log(
-          flags.has("--restart")
-            ? await app.switchWithRestart(name, { ...opts, delayMs })
-            : await core.switchProfile(name, opts),
-        );
+        const name = need("use <name> [--full] [--no-backup]");
+        console.log(await core.switchProfile(name, { full: flags.has("--full"), backup: !flags.has("--no-backup") }));
       }
       break;
     case "backup":
@@ -141,9 +138,9 @@ async function main(): Promise<void> {
       break;
     }
     default:
-      // `claude-switch <profile>` = switch with restart.
+      // `claude-switch <profile>` = `claude-switch use <profile>`.
       if (cmd && !cmd.startsWith("-") && (await safeProfileExists(cmd))) {
-        console.log(await app.switchWithRestart(cmd, { full: flags.has("--full"), backup: !flags.has("--no-backup") }));
+        console.log(await core.switchProfile(cmd, { full: flags.has("--full"), backup: !flags.has("--no-backup") }));
       } else {
         if (cmd) console.log(`Unknown command or profile: ${cmd}\n`);
         console.log(HELP);

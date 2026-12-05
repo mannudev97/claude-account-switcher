@@ -20,4 +20,4 @@ You'll get a reply as soon as possible. Please include the steps to reproduce an
 ## Checking what you install
 
 - The tool makes **no network requests**. It only reads and writes `~/.claude.json`, `~/.claude/`, its own folder in `~/Library/Application Support/ClaudeAccountSwitcher/`, and the macOS Keychain (through `/usr/bin/security`).
-- All the logic is in four small files: `src/core.ts`, `src/app.ts`, `src/cli.ts` and `src/server.ts`. Read them before installing. The optional menu bar app, `menubar/main.swift`, is compiled on your own Mac and only runs the `claude-switch` CLI. `src/app.ts` only runs `/usr/bin/osascript` (to check whether the Claude app is running and ask it to quit) and `/usr/bin/open` (to reopen it).
+- All the logic is in a few small files: `src/core.ts`, `src/cli.ts`, `src/server.ts` and `src/setup.ts`. Read them before installing. The optional menu bar app, `menubar/main.swift`, is compiled on your own Mac and only runs the `claude-switch` CLI (and opens Terminal for **Check Usage**).

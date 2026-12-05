@@ -18,7 +18,7 @@ struct Paths: Decodable { let node: String; let cli: String }
 struct UsageWindow: Decodable { let used_percentage: Double; let resets_at: Double }
 struct Usage: Decodable { let five_hour: UsageWindow?; let seven_day: UsageWindow?; let updatedAt: Double }
 struct Profile: Decodable { let name: String; let accountHint: String?; let active: Bool; let usage: Usage? }
-struct State: Decodable { let email: String?; let activeProfile: String?; let profiles: [Profile] }
+struct State: Decodable { let email: String?; let activeProfile: String?; let mismatch: Bool?; let profiles: [Profile] }
 
 func isSafeName(_ s: String) -> Bool {
     s != "." && s != ".." && !s.isEmpty && s.range(of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil
@@ -74,12 +74,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let (code, out) = runCLI(["list", "--json"])
         if code == 0, let state = try? JSONDecoder().decode(State.self, from: Data(out.utf8)) {
-            menu.addItem(disabled("Claude Code: \(state.email ?? "not signed in")"))
+            menu.addItem(disabled("Terminal claude: \(state.email ?? "not signed in")"))
+            let desktop = disabled("Claude app (chat, Code tab): uses its own sign-in")
+            desktop.toolTip = "The Claude Desktop app always uses the account it's signed into. "
+                + "Switch it with Log out in the app; this menu can't change it."
+            menu.addItem(desktop)
+            if state.mismatch == true, let active = state.activeProfile {
+                menu.addItem(disabled("⚠︎ Account changed since your switch. Click \"\(active)\" to switch back."))
+            }
             menu.addItem(.separator())
             if state.profiles.isEmpty {
                 menu.addItem(disabled("No saved accounts yet"))
             } else {
-                menu.addItem(disabled("Switch to"))
+                menu.addItem(disabled("Switch terminal claude to"))
                 for p in state.profiles {
                     let title = p.accountHint.map { "\(p.name)  (\($0))" } ?? p.name
                     let item = NSMenuItem(title: title, action: #selector(switchTo(_:)), keyEquivalent: "")
@@ -102,12 +109,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
         let check = action("Check Usage in Terminal", #selector(checkUsage))
-        check.toolTip = "Opens Claude Code's /usage for the account it's signed into. "
-            + "The Desktop app's Code tab doesn't pass usage to the menu, so the numbers above only update from Terminal."
+        check.toolTip = "Opens terminal claude's /usage for the account shown at the top. "
+            + "For the Claude app's own account, type /usage in its Code tab."
         check.isEnabled = busyText == nil
         menu.addItem(check)
         menu.addItem(action("Save Current Account As…", #selector(saveCurrent)))
-        menu.addItem(action("Show Last Switch Log", #selector(showLog)))
         let login = action("Open at Login", #selector(toggleLogin(_:)))
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(login)
@@ -156,8 +162,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func switchTo(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String, isSafeName(name), busyText == nil else { return }
         let confirm = NSAlert()
-        confirm.messageText = "Switch Claude Code to \"\(name)\"?"
-        confirm.informativeText = "The Claude app will close and reopen on this account. Any task running in it will stop. Conversations and memory are kept."
+        confirm.messageText = "Switch terminal claude to \"\(name)\"?"
+        confirm.informativeText = "Start any open terminal claude sessions again afterwards. Conversations and memory are kept.\n\n"
+            + "The Claude Desktop app (chat and Code tab) isn't changed: it always uses its own sign-in. To switch it, use Log out in the app."
         confirm.addButton(withTitle: "Switch")
         confirm.addButton(withTitle: "Cancel")
         NSApp.activate(ignoringOtherApps: true)
@@ -203,7 +210,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let body = """
         #!/bin/zsh -l
         clear
-        echo "Claude Code usage for the account it's signed into. Type /exit (or close the window) when done."
+        echo "Usage for the account terminal claude is signed into. Type /exit (or close the window) when done."
+        echo "(For the Claude Desktop app's own account, type /usage in its Code tab.)"
         echo "Sending any message here also refreshes the numbers in the menu bar."
         echo
         CLAUDE="$(command -v claude)"
@@ -228,15 +236,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             try p.run()
         } catch {
             show("Couldn't open Terminal", error.localizedDescription)
-        }
-    }
-
-    @objc private func showLog() {
-        let log = supportDir.appendingPathComponent("last-switch.log")
-        if FileManager.default.fileExists(atPath: log.path) {
-            NSWorkspace.shared.open(log)
-        } else {
-            show("No log yet", "A log is written when you switch from inside the Claude app's Code tab.")
         }
     }
 

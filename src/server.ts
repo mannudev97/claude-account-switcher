@@ -9,10 +9,9 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import * as core from "./core.js";
-import * as app from "./app.js";
 
 const server = new Server(
-  { name: "claude-account-switcher", version: "0.8.1" },
+  { name: "claude-account-switcher", version: "0.9.0" },
   { capabilities: { tools: {} } },
 );
 
@@ -47,13 +46,12 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     {
       name: "switch_profile",
       description:
-        "Switch to a saved profile. By default only the login changes; conversations, memory, settings and MCP servers stay. full=true also swaps conversations (the current ones are saved to the outgoing profile first). restart=true (default) closes the Claude Desktop app and reopens it on the new account a few seconds later, which ends this conversation's current turn; tell the user before calling. With restart=false the user must quit and reopen Claude Code themselves.",
+        "Switch the login used by terminal `claude` to a saved profile. By default only the login changes; conversations, memory, settings and MCP servers stay. full=true also swaps conversations (the current ones are saved to the outgoing profile first). Open terminal `claude` sessions must be started again. This does NOT change the Claude Desktop app (chat or Code tab): the app always uses its own sign-in, so tell the user to switch it with Log out in the app.",
       inputSchema: obj(
         {
           name: { type: "string" },
           full: { type: "boolean", default: false },
           backup: { type: "boolean", default: true },
-          restart: { type: "boolean", default: true },
         },
         ["name"],
       ),
@@ -98,12 +96,7 @@ async function runTool(name: string, a: Record<string, any>): Promise<string> {
         includeKeychain: a.includeKeychain !== false,
       });
     case "switch_profile":
-    {
-      const opts = { full: a.full === true, backup: a.backup !== false };
-      return a.restart === false
-        ? core.switchProfile(String(a.name), opts)
-        : app.switchWithRestartInBackground(String(a.name), opts);
-    }
+      return core.switchProfile(String(a.name), { full: a.full === true, backup: a.backup !== false });
     case "backup_current":
       return `Backup created: ${await core.backupCurrent(a.label)}`;
     case "delete_profile":

@@ -9,9 +9,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 T="$(mktemp -d "${TMPDIR:-/tmp}/cas-test.XXXXXX")"
 export HOME="$T/home" FAKE_KC="$T/kc" CAS_SECURITY_BIN="$ROOT/test/fake-security"
-# Never touch the real Claude app: app control goes to fakes too.
-export FAKE_APP="$T/app" CAS_OSASCRIPT_BIN="$ROOT/test/fake-osascript" CAS_OPEN_BIN="$ROOT/test/fake-open"
-mkdir -p "$HOME/.claude/projects/-Users-me-app/memory" "$HOME/.claude/sessions" "$FAKE_KC" "$FAKE_APP"
+mkdir -p "$HOME/.claude/projects/-Users-me-app/memory" "$HOME/.claude/sessions" "$FAKE_KC"
 chmod +x "$CAS_SECURITY_BIN"
 STORE="$HOME/Library/Application Support/ClaudeAccountSwitcher"
 PASS=0 FAIL=0
@@ -162,42 +160,36 @@ ok "calls run one at a time"            '[[ "$MCP_OUT" == *ordered=True* ]]'
 ok "clear_keychain needs confirm"       '[[ "$MCP_OUT" == *clear_needs_confirm=True* ]]'
 ok "current_account works"              '[[ "$MCP_OUT" == *info=True* ]]'
 
-echo "9. One-command switch (closes and reopens the Claude app)"
-events() { cat "$FAKE_APP/events" 2>/dev/null | tr '\n' ' '; }
+echo "9. Quick switch (terminal claude only; never touches the Claude app)"
 cs use dave >/dev/null
-rm -f "$FAKE_APP/events"; touch "$FAKE_APP/running"
 OUT="$(cs personal)"
 ok "shorthand switches account"         '[ "$(email)" = bob@example.test ]'
-ok "app quit, then reopened"            '[ "$(events)" = "quit open " ] && [ -e "$FAKE_APP/running" ]'
-ok "says the app was reopened"          '[[ "$OUT" == *"closed and reopened"* ]]'
-rm -f "$FAKE_APP/events" "$FAKE_APP/running"
-cs use dave --restart >/dev/null
-ok "app not running: switch, no open"   '[ "$(email)" = dave@example.test ] && [ ! -e "$FAKE_APP/events" ]'
-touch "$FAKE_APP/running" "$FAKE_APP/stuck"
-OUT="$(CAS_QUIT_TIMEOUT_MS=600 cs personal)"; RC=$?
-ok "app won't quit: nothing switched"   '[ $RC -ne 0 ] && [ "$(email)" = dave@example.test ] && [[ "$OUT" == *"didn"*"quit"* ]]'
-rm -f "$FAKE_APP/stuck"
+ok "says Desktop app isn't changed"     '[[ "$OUT" == *"Desktop app"*"isn"*"changed"* ]]'
+ok "never runs osascript/open"          '! grep -rqE "osascript|/usr/bin/open" "$ROOT/dist/cli.js" "$ROOT/dist/core.js" "$ROOT/dist/server.js"'
 OUT="$(cs nosuchname)"; RC=$?
-ok "unknown name: error, no switch"     '[ $RC -ne 0 ] && [[ "$OUT" == *"Unknown command or profile"* ]] && [ "$(email)" = dave@example.test ]'
-rm -f "$FAKE_APP/events"; touch "$FAKE_APP/running"
+ok "unknown name: error, no switch"     '[ $RC -ne 0 ] && [[ "$OUT" == *"Unknown command or profile"* ]] && [ "$(email)" = bob@example.test ]'
+# The Desktop app writes its own account into ~/.claude.json: we must warn.
+python3 -c "import json,os;p=os.path.expanduser('~/.claude.json');d=json.load(open(p));d['oauthAccount']={'emailAddress':'desktop@example.test'};json.dump(d,open(p,'w'))"
+ok "info warns when app changed it"     '[[ "$(cs info)" == *"warning"*"desktop@example.test"*"claude-switch personal"* ]]'
+ok "list --json flags mismatch"         '[[ "$(cs list --json)" == *"\"mismatch\":true"* ]]'
+cs personal >/dev/null
+ok "switching again fixes it"           '[ "$(email)" = bob@example.test ] && [[ "$(cs list --json)" == *"\"mismatch\":false"* ]]'
 MCP_OUT="$(python3 - "$ROOT/dist/server.js" <<'EOF2'
 import json, subprocess, sys
 p = subprocess.Popen(["node", sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
 def send(m): p.stdin.write(json.dumps(m) + "\n"); p.stdin.flush()
 send({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"t","version":"1"}}})
 send({"jsonrpc":"2.0","method":"notifications/initialized"})
-send({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"switch_profile","arguments":{"name":"personal"}}})
+send({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"switch_profile","arguments":{"name":"dave"}}})
 got = {}
 while 1 not in got:
     m = json.loads(p.stdout.readline()); got[m["id"]] = m
-p.kill()   # like the app quitting: the MCP server dies, the switch must still finish
+p.kill()
 print(got[1]["result"]["content"][0]["text"])
 EOF2
 )"
-for _ in $(seq 1 40); do [ "$(events)" = "quit open " ] && break; sleep 0.25; done
-ok "MCP: answers before the app closes" '[[ "$MCP_OUT" == *"Switching to \"personal\""* ]]'
-ok "MCP: switch finishes in background" '[ "$(email)" = bob@example.test ] && [ "$(events)" = "quit open " ]'
-ok "MCP: log written"                   '[ -s "$STORE/last-switch.log" ]'
+ok "MCP switch works directly"          '[[ "$MCP_OUT" == *"Switched to \"dave\""* ]] && [ "$(email)" = dave@example.test ]'
+cs personal >/dev/null
 
 echo "10. Menu bar app"
 J="$(cs list --json)"
