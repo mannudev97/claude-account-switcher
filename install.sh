@@ -25,21 +25,40 @@ npm link
 echo
 echo "==> Registering MCP server with Claude Code"
 SERVER_PATH="$SCRIPT_DIR/dist/server.js"
+# Full path to node: the Desktop app may not have Homebrew/nvm on its PATH.
+NODE_BIN="$(command -v node)"
 if command -v claude >/dev/null 2>&1; then
-  claude mcp remove claude-account-switcher 2>/dev/null || true
-  claude mcp add claude-account-switcher -- node "$SERVER_PATH"
-  echo "   Registered with Claude Code CLI."
+  # User scope, so the tools are available in every project (not just this folder).
+  claude mcp remove -s local claude-account-switcher >/dev/null 2>&1 || true
+  claude mcp remove -s user claude-account-switcher >/dev/null 2>&1 || true
+  claude mcp add -s user claude-account-switcher -- "$NODE_BIN" "$SERVER_PATH"
+  echo "   Registered with Claude Code (user scope)."
 else
-  echo "   'claude' CLI not found. Add this manually to ~/.claude.json mcpServers:"
-  cat <<JSON
-
-  "claude-account-switcher": {
-    "command": "node",
-    "args": ["$SERVER_PATH"]
-  }
-
-JSON
+  # No `claude` CLI: add the entry to ~/.claude.json safely (backup + JSON merge),
+  # instead of asking you to hand-edit the file.
+  echo "   'claude' CLI not found; adding the entry to ~/.claude.json directly."
+  python3 - "$NODE_BIN" "$SERVER_PATH" <<'PY'
+import json, os, shutil, sys
+p = os.path.expanduser("~/.claude.json")
+d = {}
+had_file = os.path.exists(p)
+if had_file:
+    shutil.copy2(p, p + ".bak-claude-account-switcher")
+    try:
+        d = json.load(open(p))
+    except ValueError as e:
+        sys.exit(f"   ~/.claude.json is not valid JSON ({e}); fix it first, then re-run.")
+d.setdefault("mcpServers", {})["claude-account-switcher"] = {
+    "type": "stdio", "command": sys.argv[1], "args": [sys.argv[2]], "env": {}}
+tmp = p + ".tmp"
+with open(tmp, "w") as f:
+    json.dump(d, f, indent=2)
+os.chmod(tmp, 0o600)
+os.replace(tmp, p)
+print("   Added" + (" (backup: ~/.claude.json.bak-claude-account-switcher)." if had_file else "."))
+PY
 fi
+echo "   Restart Claude Code (Cmd+Q, reopen) to load it."
 
 echo
 echo "==> Done."

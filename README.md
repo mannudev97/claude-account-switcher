@@ -24,7 +24,7 @@ cd claude-account-switcher
 ./install.sh
 ```
 
-This builds the CLI, links `claude-switch` globally, and registers the MCP server with Claude Code (if the `claude` CLI is on your PATH; otherwise it prints the JSON to add yourself).
+This builds the CLI, links `claude-switch` globally, and registers the MCP server with Claude Code for all your projects (user scope). If the `claude` CLI isn't on your PATH, it adds the entry to `~/.claude.json` itself, after making a backup. Restart Claude Code afterwards.
 
 ## Usage
 
