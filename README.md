@@ -2,7 +2,17 @@
 
 Switch between **your own** Claude Code accounts on macOS (for example personal and work, or a Pro plan and a Team seat) **without losing your conversations or memory**.
 
-Claude Code has no built-in account switcher in the Desktop app. Signing out and in again works, but it's easy to lose track of logins and settings. This tool saves each account as a named profile and swaps between them in one command. It works for both the Terminal `claude` CLI and the Desktop app, because both read `~/.claude.json`, `~/.claude/` and the macOS Keychain.
+Claude Code has no built-in account switcher in the Desktop app. Signing out and in again works, but it's easy to lose track of logins and settings. This tool saves each account as a named profile and swaps between them in one command.
+
+### What follows the switch
+
+| | Follows `claude-switch use`? |
+|---|---|
+| Terminal `claude` CLI | Yes |
+| Claude Desktop app: **Code tab** | Yes (quit the app with Cmd+Q before switching, reopen after) |
+| Claude Desktop app: its own sign-in (chat, the account shown in the app) | No. It's stored separately by the app. Switch it with **Log out** in the app. |
+
+Both the CLI and the Code tab read `~/.claude.json`, `~/.claude/` and the Keychain item `Claude Code-credentials`, which is what this tool swaps.
 
 > **Use it only with accounts that belong to you.** Sharing a Claude account, or signing into someone else's account to get past your usage limits, is against Anthropic's terms and can get the accounts suspended. If you keep hitting limits, look at a higher plan, extra usage, or an API key.
 
