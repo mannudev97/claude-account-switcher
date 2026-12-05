@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# Sandbox tests for claude-account-switcher.
+# Runs the built CLI and MCP server against a throwaway HOME and a fake
+# `security` command, so your real ~/.claude and Keychain are never touched.
+#
+#   npm run build && ./test/run.sh
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+T="$(mktemp -d "${TMPDIR:-/tmp}/cas-test.XXXXXX")"
+export HOME="$T/home" FAKE_KC="$T/kc" CAS_SECURITY_BIN="$ROOT/test/fake-security"
+mkdir -p "$HOME/.claude/projects/-Users-me-app/memory" "$HOME/.claude/sessions" "$FAKE_KC"
+chmod +x "$CAS_SECURITY_BIN"
+STORE="$HOME/Library/Application Support/ClaudeAccountSwitcher"
+PASS=0 FAIL=0
+
+cs() { node "$ROOT/dist/cli.js" "$@" 2>&1; }
+ok() { if eval "$2"; then PASS=$((PASS + 1)); echo "  ok   $1"; else FAIL=$((FAIL + 1)); echo "  FAIL $1"; fi; }
+email() { python3 -c "import json;print(json.load(open('$HOME/.claude.json')).get('oauthAccount',{}).get('emailAddress',''))"; }
+cfgkey() { python3 -c "import json;print('yes' if '$1' in json.load(open('$HOME/.claude.json')) else 'no')"; }
+token() { python3 -c "
+import json;items=json.load(open('$FAKE_KC/items.json'))
+print(next((i['p'] for i in items if i['s']=='$1' and ('${2:-}'=='' or i['a']=='${2:-}')),''))"; }
+signin() { # simulate /login in Claude Code as $1 with token $2
+  python3 - "$1" <<'EOF'
+import json,os,sys
+p=os.path.expanduser('~/.claude.json')
+try: d=json.load(open(p))
+except Exception: d={}
+d['oauthAccount']={'emailAddress':sys.argv[1]+'@example.test'}; d['userID']='uid-'+sys.argv[1]
+d['cachedGrowthBookFeatures']={'for':sys.argv[1]}
+json.dump(d,open(p,'w'))
+EOF
+  python3 - "$2" <<'EOF'
+import json,os,sys
+p=os.path.join(os.environ['FAKE_KC'],'items.json')
+try: items=json.load(open(p))
+except Exception: items=[]
+items=[i for i in items if i['s']!='Claude Code-credentials']
+items.append({'s':'Claude Code-credentials','a':os.environ.get('USER','me'),'p':sys.argv[1]})
+json.dump(items,open(p,'w'))
+EOF
+}
+chats() { ls "$HOME/.claude/projects/-Users-me-app" | grep jsonl | tr '\n' ' '; }
+
+echo "1. Save the first account"
+signin alice '{"claudeAiOauth":{"accessToken":"TOKEN-ALICE"}}'
+python3 -c "import json,os;p=os.path.expanduser('~/.claude.json');d=json.load(open(p));d['mcpServers']={'mine':{'command':'x'}};json.dump(d,open(p,'w'))"
+echo '{"m":"alice chat"}' > "$HOME/.claude/projects/-Users-me-app/s1.jsonl"
+echo "remember: alice" > "$HOME/.claude/projects/-Users-me-app/memory/MEMORY.md"
+cs save work >/dev/null
+ok "profile saved"                      '[ -f "$STORE/profiles/work/meta.json" ]'
+ok "no plain token file in profile"     '[ ! -e "$STORE/profiles/work/keychain.json" ]'
+ok "token kept in Keychain slot"        '[[ "$(token ClaudeAccountSwitcher profile:work)" == *TOKEN-ALICE* ]]'
+ok "work is active"                     '[[ "$(cs list)" == *"* work"* ]]'
+
+echo "2. Sign into a second account, keep working, save it"
+signin bob '{"claudeAiOauth":{"accessToken":"TOKEN-BOB"}}'
+echo '{"m":"bob chat"}' > "$HOME/.claude/projects/-Users-me-app/s2.jsonl"
+cs save personal >/dev/null
+ok "personal is now active"             '[[ "$(cs list)" == *"* personal"* ]]'
+echo '{"m":"new chat after save"}' > "$HOME/.claude/projects/-Users-me-app/s3.jsonl"
+echo "remember: bob too" >> "$HOME/.claude/projects/-Users-me-app/memory/MEMORY.md"
+signin bob '{"claudeAiOauth":{"accessToken":"TOKEN-BOB-ROTATED"}}'   # Claude Code refreshed the token
+
+echo "3. Default switch (login only)"
+cs use work >/dev/null
+ok "account is alice"                   '[ "$(email)" = alice@example.test ]'
+ok "Claude login token is alice"        '[[ "$(token "Claude Code-credentials")" == *TOKEN-ALICE* ]]'
+ok "all conversations kept"             '[ "$(chats)" = "s1.jsonl s2.jsonl s3.jsonl " ]'
+ok "memory kept"                        'grep -q "bob too" "$HOME/.claude/projects/-Users-me-app/memory/MEMORY.md"'
+ok "MCP servers kept in config"         '[ "$(cfgkey mcpServers)" = yes ]'
+ok "account caches dropped"             '[ "$(cfgkey cachedGrowthBookFeatures)" = no ]'
+ok "outgoing rotated token synced"      '[[ "$(token ClaudeAccountSwitcher profile:personal)" == *TOKEN-BOB-ROTATED* ]]'
+cs use personal >/dev/null
+ok "switch back gets rotated token"     '[[ "$(token "Claude Code-credentials")" == *TOKEN-BOB-ROTATED* ]]'
+
+echo "4. Full switch never loses conversations"
+echo '{"m":"bob only"}' > "$HOME/.claude/projects/-Users-me-app/s4.jsonl"
+cs use work --full >/dev/null
+ok "outgoing chats saved to profile"    '[ -f "$STORE/profiles/personal/projects/-Users-me-app/s4.jsonl" ]'
+ok "work's own chats restored"          '[ ! -f "$HOME/.claude/projects/-Users-me-app/s4.jsonl" ]'
+cs use personal --full >/dev/null
+ok "personal chats back, incl. new one" '[ -f "$HOME/.claude/projects/-Users-me-app/s4.jsonl" ]'
+
+echo "5. Guards"
+ok "deleting active profile refused"    '[[ "$(cs delete personal)" == *"active profile"* ]]'
+ok "--symlink refused"                  '[[ "$(cs use work --symlink)" == *removed* ]]'
+ok "bad name refused"                   '[[ "$(cs save ../evil)" == *Invalid* ]]'
+ok "unknown profile refused"            '[[ "$(cs use nope)" == *"not found"* ]]'
+cs delete work >/dev/null
+ok "delete removes saved login"         '[ -z "$(token ClaudeAccountSwitcher profile:work)" ]'
+
+echo "6. Upgrading from v0.2"
+mkdir -p "$STORE/profiles/old"
+echo '{"name":"old","createdAt":"","updatedAt":"","includes":[]}' > "$STORE/profiles/old/meta.json"
+echo '{"oauthAccount":{"emailAddress":"old@example.test"},"userID":"uid-old"}' > "$STORE/profiles/old/.claude.json"
+echo '[{"service":"Claude Code-credentials","account":"me","password":"TOKEN-OLD"}]' > "$STORE/profiles/old/keychain.json"
+cs use old >/dev/null
+ok "legacy token file migrated+removed" '[ ! -e "$STORE/profiles/old/keychain.json" ] && [ "$(token "Claude Code-credentials")" = TOKEN-OLD ]'
+cp "$HOME/.claude.json" "$T/linked.json"; rm "$HOME/.claude.json"; ln -s "$T/linked.json" "$HOME/.claude.json"
+cs save old >/dev/null
+ok "symlinked config made a real file"  '[ -f "$HOME/.claude.json" ] && [ ! -L "$HOME/.claude.json" ]'
+
+signin carol '{"claudeAiOauth":{"accessToken":"TOKEN-CAROL-ñ-é"}}'
+cs save carol >/dev/null; cs use old >/dev/null; cs use carol >/dev/null
+ok "non-ASCII token survives round trip" '[ "$(token "Claude Code-credentials")" = "{\"claudeAiOauth\":{\"accessToken\":\"TOKEN-CAROL-ñ-é\"}}" ]'
+
+echo "7. Secrets"
+ok "no token text anywhere in store"    '! grep -rq "TOKEN-" "$STORE"'
+ok "no token in any security argv"      '! grep -q "TOKEN-" "$FAKE_KC/argv.log"'
+for i in $(seq 1 12); do cs backup "b$i" >/dev/null; done
+ok "backups capped at 10"               '[ "$(ls "$STORE/backups" | wc -l | tr -d " ")" = 10 ]'
+
+echo "8. MCP server"
+MCP_OUT="$(python3 - "$ROOT/dist/server.js" <<'EOF'
+import json, subprocess, sys
+p = subprocess.Popen(["node", sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+def send(m): p.stdin.write(json.dumps(m) + "\n"); p.stdin.flush()
+send({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"t","version":"1"}}})
+send({"jsonrpc":"2.0","method":"notifications/initialized"})
+send({"jsonrpc":"2.0","id":1,"method":"tools/list"})
+call = lambda i, n, a: send({"jsonrpc":"2.0","id":i,"method":"tools/call","params":{"name":n,"arguments":a}})
+call(2, "save_profile", {"name": "mcp1"})   # sent back to back: must run in order
+call(3, "list_profiles", {})
+call(4, "clear_keychain", {})
+call(5, "current_account", {})
+got = {}
+while len(got) < 6:
+    m = json.loads(p.stdout.readline()); got[m["id"]] = m
+p.kill()
+tools = [t["name"] for t in got[1]["result"]["tools"]]
+listed = json.loads(got[3]["result"]["content"][0]["text"])
+mcp1 = next(x for x in listed if x["name"] == "mcp1")
+print("tools=%d" % len(tools))
+print("ordered=%s" % ("keychain" in mcp1["includes"]))
+print("clear_needs_confirm=%s" % bool(got[4]["result"].get("isError")))
+print("info=%s" % ("activeProfile" in got[5]["result"]["content"][0]["text"]))
+EOF
+)"
+ok "9 tools listed"                     '[[ "$MCP_OUT" == *tools=9* ]]'
+ok "calls run one at a time"            '[[ "$MCP_OUT" == *ordered=True* ]]'
+ok "clear_keychain needs confirm"       '[[ "$MCP_OUT" == *clear_needs_confirm=True* ]]'
+ok "current_account works"              '[[ "$MCP_OUT" == *info=True* ]]'
+
+[[ "$T" == */cas-test.* ]] && rm -rf "$T"
+echo
+echo "$PASS passed, $FAIL failed"
+[ "$FAIL" -eq 0 ]

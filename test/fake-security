@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Stand-in for macOS `security`, used only by test/run.sh.
+
+Stores generic-password items in $FAKE_KC/items.json and logs every argv to
+$FAKE_KC/argv.log, so tests can check that secrets never appear in arguments.
+"""
+import json, os, shlex, sys
+
+KC = os.environ["FAKE_KC"]
+DB = os.path.join(KC, "items.json")
+
+
+def load():
+    try:
+        return json.load(open(DB))
+    except FileNotFoundError:
+        return []
+
+
+def save(items):
+    json.dump(items, open(DB, "w"))
+
+
+def opts(args):
+    o, i = {}, 0
+    while i < len(args):
+        a = args[i]
+        if a in ("-s", "-a", "-X") or (a == "-w" and o.get("_add")):
+            o[a] = args[i + 1]; i += 2
+        else:
+            o[a] = True; i += 1
+    return o
+
+
+def run(args):
+    if not args:
+        return 0
+    cmd, rest = args[0], args[1:]
+    items = load()
+    o = opts(rest) if cmd != "add-generic-password" else opts(["_add"] + rest) | {"_add": True}
+    match = lambda it: it["s"] == o.get("-s") and ("-a" not in o or it["a"] == o["-a"])
+    if cmd == "find-generic-password":
+        hit = next((it for it in items if match(it)), None)
+        if not hit:
+            print("security: The specified item could not be found in the keychain.", file=sys.stderr)
+            return 44
+        if o.get("-w") is True:
+            # Like the real tool: anything that isn't plain ASCII is printed as hex.
+            plain = all(0x20 <= ord(c) < 0x7f for c in hit["p"])
+            print(hit["p"] if plain else hit["p"].encode().hex())
+        else:
+            print('keychain: "fake"')
+            print(f'    "acct"<blob>="{hit["a"]}"')
+            print(f'    "svce"<blob>="{hit["s"]}"')
+        return 0
+    if cmd == "delete-generic-password":
+        for n, it in enumerate(items):
+            if match(it):
+                del items[n]; save(items); return 0
+        return 44
+    if cmd == "add-generic-password":
+        pw = bytes.fromhex(o["-X"]).decode() if "-X" in o else o["-w"]
+        items = [it for it in items if not (it["s"] == o["-s"] and it["a"] == o["-a"])]
+        items.append({"s": o["-s"], "a": o["-a"], "p": pw})
+        save(items)
+        return 0
+    print(f"fake-security: unsupported {cmd}", file=sys.stderr)
+    return 1
+
+
+with open(os.path.join(KC, "argv.log"), "a") as log:
+    log.write(json.dumps(sys.argv[1:]) + "\n")
+
+if sys.argv[1:2] == ["-i"]:
+    for line in sys.stdin:
+        parts = shlex.split(line)
+        if parts == ["quit"]:
+            break
+        rc = run(parts)
+        if rc:
+            print(f"{parts[0]}: returned -25300", file=sys.stderr)
+    sys.exit(0)
+sys.exit(run(sys.argv[1:]))

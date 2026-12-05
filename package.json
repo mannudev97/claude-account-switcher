@@ -1,0 +1,41 @@
+{
+  "name": "claude-account-switcher",
+  "version": "0.3.0",
+  "description": "Switch between your own Claude Code accounts on macOS without losing conversations or memory (CLI + MCP server)",
+  "type": "module",
+  "bin": {
+    "claude-account-switcher": "./dist/server.js",
+    "claude-switch": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc && chmod +x dist/server.js dist/cli.js",
+    "start": "node dist/server.js",
+    "dev": "tsc --watch",
+    "test": "npm run build && ./test/run.sh"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "os": [
+    "darwin"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mannudev97/claude-account-switcher.git"
+  },
+  "keywords": [
+    "claude",
+    "claude-code",
+    "mcp",
+    "account",
+    "macos"
+  ]
+}
