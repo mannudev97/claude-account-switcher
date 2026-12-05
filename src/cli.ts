@@ -27,6 +27,9 @@ Commands:
                                       --restart     close and reopen the Claude app
                                       --no-backup
   backup [label]               back up config + conversations now
+  statusline                   status line command for Claude Code (records
+                               5-hour / weekly usage per account; set up by
+                               install.sh)
   delete <name> [--force]      remove a profile and its saved login
 
 Without --restart, quit Claude Code (Cmd+Q) before switching and reopen it after.
@@ -49,11 +52,17 @@ async function main(): Promise<void> {
       if (flags.has("--json")) {
         // Used by the menu bar app. No tokens: account email and profile names only.
         const info = await core.currentInfo();
+        const usage = await core.readUsage();
         console.log(
           JSON.stringify({
             email: info.email ?? null,
             activeProfile: info.activeProfile ?? null,
-            profiles: profiles.map((p) => ({ name: p.name, accountHint: p.accountHint ?? null, active: p.active })),
+            profiles: profiles.map((p) => ({
+              name: p.name,
+              accountHint: p.accountHint ?? null,
+              active: p.active,
+              usage: (p.accountHint && usage[p.accountHint]) || null,
+            })),
           }),
         );
         break;
@@ -101,6 +110,18 @@ async function main(): Promise<void> {
     case "delete":
       console.log(await core.deleteProfile(need("delete <name> [--force]"), flags.has("--force")));
       break;
+    case "statusline": {
+      // Claude Code's status line command: records usage, prints one short line.
+      // Must never break the status line, so errors print a plain fallback.
+      try {
+        let raw = "";
+        for await (const chunk of process.stdin) raw += chunk;
+        console.log(await core.recordUsage(raw.trim() ? JSON.parse(raw) : {}));
+      } catch {
+        console.log("claude-switch");
+      }
+      break;
+    }
     case "version":
     case "--version":
     case "-v": {

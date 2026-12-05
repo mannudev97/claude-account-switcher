@@ -61,6 +61,42 @@ fi
 echo "   Restart Claude Code (Cmd+Q, reopen) to load it."
 
 echo
+echo "==> Usage tracking (5-hour and weekly limits)"
+# Claude Code gives its status line the usage numbers; ours saves them per account
+# for the menu bar app. Only set if you don't already have a status line.
+python3 - "$NODE_BIN" "$SCRIPT_DIR/dist/cli.js" <<'PY'
+import json, os, shutil, sys
+p = os.path.expanduser("~/.claude/settings.json")
+cmd = f'"{sys.argv[1]}" "{sys.argv[2]}" statusline'
+d = {}
+if os.path.exists(p):
+    try:
+        d = json.load(open(p))
+    except ValueError:
+        sys.exit("   ~/.claude/settings.json isn't valid JSON; skipped. Fix it and run ./install.sh again.")
+cur = d.get("statusLine")
+ours = isinstance(cur, dict) and str(cur.get("command", "")).endswith(" statusline") and "cli.js" in str(cur.get("command", ""))
+if cur and not ours:
+    print("   You already have a status line, so it was left alone.")
+    print("   To track usage too, have your status line script pass its input on, e.g.:")
+    print("     input=$(cat)")
+    print(f"     echo \"$input\" | {cmd} >/dev/null")
+    sys.exit(0)
+if cur and cur.get("command") == cmd:
+    print("   Already set.")
+    sys.exit(0)
+if os.path.exists(p):
+    shutil.copy2(p, p + ".bak-claude-account-switcher")
+d["statusLine"] = {"type": "command", "command": cmd}
+os.makedirs(os.path.dirname(p), exist_ok=True)
+tmp = p + ".tmp"
+with open(tmp, "w") as f:
+    json.dump(d, f, indent=2)
+os.replace(tmp, p)
+print("   Set Claude Code's status line (backup: ~/.claude/settings.json.bak-claude-account-switcher).")
+PY
+
+echo
 echo "==> Menu bar app"
 SUPPORT="$HOME/Library/Application Support/ClaudeAccountSwitcher"
 MENU_APP="$HOME/Applications/Claude Account Switcher.app"

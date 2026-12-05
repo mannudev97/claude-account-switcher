@@ -15,7 +15,9 @@ let repoURL = URL(string: "https://github.com/mannudev97/claude-account-switcher
 /// Where node and the CLI live, written by install.sh.
 struct Paths: Decodable { let node: String; let cli: String }
 
-struct Profile: Decodable { let name: String; let accountHint: String?; let active: Bool }
+struct UsageWindow: Decodable { let used_percentage: Double; let resets_at: Double }
+struct Usage: Decodable { let five_hour: UsageWindow?; let seven_day: UsageWindow?; let updatedAt: Double }
+struct Profile: Decodable { let name: String; let accountHint: String?; let active: Bool; let usage: Usage? }
 struct State: Decodable { let email: String?; let activeProfile: String?; let profiles: [Profile] }
 
 func isSafeName(_ s: String) -> Bool {
@@ -86,6 +88,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     item.state = p.active ? .on : .off
                     item.isEnabled = busyText == nil
                     menu.addItem(item)
+                    for line in usageLines(p.usage) {
+                        let u = disabled(line)
+                        u.indentationLevel = 1
+                        menu.addItem(u)
+                    }
                 }
             }
         } else {
@@ -102,6 +109,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(action("Help", #selector(openHelp)))
         menu.addItem(.separator())
         menu.addItem(action("Quit Account Switcher", #selector(quit)))
+    }
+
+    /// "5-hour: 23% · resets 3:40 PM" etc. Numbers come from Claude Code's status line.
+    private func usageLines(_ usage: Usage?) -> [String] {
+        guard let usage else { return ["usage: not seen yet (use Claude Code on this account)"] }
+        let now = Date()
+        func line(_ label: String, _ w: UsageWindow?, _ format: String) -> String? {
+            guard let w else { return nil }
+            let reset = Date(timeIntervalSince1970: w.resets_at)
+            if reset <= now { return "\(label): reset, 0% used" }
+            let f = DateFormatter()
+            f.dateFormat = Calendar.current.isDateInToday(reset) ? "h:mm a" : format
+            return "\(label): \(Int(w.used_percentage.rounded()))% used · resets \(f.string(from: reset))"
+        }
+        var lines = [line("5-hour", usage.five_hour, "EEE h:mm a"), line("Weekly", usage.seven_day, "EEE d MMM, h:mm a")]
+            .compactMap { $0 }
+        let ago = RelativeDateTimeFormatter().localizedString(
+            for: Date(timeIntervalSince1970: usage.updatedAt / 1000), relativeTo: now)
+        lines.append("updated \(ago)")
+        return lines
     }
 
     private func disabled(_ title: String) -> NSMenuItem {

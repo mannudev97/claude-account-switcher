@@ -616,6 +616,55 @@ export async function listSessions(projectId: string): Promise<unknown[]> {
   return out.sort((a: any, b: any) => b.modified.localeCompare(a.modified));
 }
 
+// ---------------------------------------------------------------------------
+// Usage (5-hour and 7-day limits), recorded from Claude Code's status line.
+// Claude Code passes `rate_limits` to the status line command on stdin; we
+// keep the latest numbers per account. Nothing is fetched from the network.
+// ---------------------------------------------------------------------------
+
+export const USAGE_FILE = path.join(APP_SUPPORT, "usage.json");
+
+export interface UsageWindow {
+  used_percentage: number;
+  resets_at: number; // Unix seconds
+}
+export interface AccountUsage {
+  five_hour?: UsageWindow;
+  seven_day?: UsageWindow;
+  updatedAt: number; // ms
+}
+
+function cleanWindow(w: any): UsageWindow | undefined {
+  if (!w || typeof w.used_percentage !== "number" || typeof w.resets_at !== "number") return undefined;
+  return { used_percentage: Math.max(0, Math.min(100, w.used_percentage)), resets_at: w.resets_at };
+}
+
+export async function readUsage(): Promise<Record<string, AccountUsage>> {
+  return (await readJson<Record<string, AccountUsage>>(USAGE_FILE)) ?? {};
+}
+
+/** Handle one status line update: store the usage for the signed-in account, return the line to show. */
+export async function recordUsage(input: any): Promise<string> {
+  const id = identity(await readJson(CLAUDE_CONFIG));
+  const key = id.email ?? id.userID;
+  const five = cleanWindow(input?.rate_limits?.five_hour);
+  const week = cleanWindow(input?.rate_limits?.seven_day);
+  if (key && (five || week)) {
+    const all = await readUsage();
+    const prev = all[key];
+    all[key] = {
+      ...(five ?? prev?.five_hour ? { five_hour: five ?? prev?.five_hour } : {}),
+      ...(week ?? prev?.seven_day ? { seven_day: week ?? prev?.seven_day } : {}),
+      updatedAt: Date.now(),
+    };
+    await writeJsonAtomic(USAGE_FILE, all);
+  }
+  const st = await getState();
+  const pct = (w?: UsageWindow) => (w ? `${Math.round(w.used_percentage)}%` : "–");
+  const who = st.activeProfile ?? id.email ?? "not signed in";
+  return five || week ? `${who} · 5h ${pct(five)} · 7d ${pct(week)}` : who;
+}
+
 export async function profileExists(name: string): Promise<boolean> {
   assertSafeName(name);
   return exists(path.join(profileDir(name), "meta.json"));

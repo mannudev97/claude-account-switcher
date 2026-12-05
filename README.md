@@ -71,6 +71,7 @@ The installer builds **Claude Account Switcher** into `~/Applications` and start
 
 - which account Claude Code is signed into,
 - your saved accounts (a check mark shows the active one). Click one to switch: it asks first, then closes the Claude app, switches and reopens it,
+- under each account, its **5-hour** and **weekly** usage with reset times (see below),
 - **Save Current Account As…**, **Show Last Switch Log**, **Open at Login** and **Help**.
 
 It's a small Swift app (`menubar/main.swift`) that runs the same `claude-switch` commands, so it never touches login tokens itself and makes no network requests. It's compiled on your own Mac and ad-hoc signed, so macOS doesn't block it as a download from an unknown developer. Building it needs Apple's command line tools (`xcode-select --install`); without them the installer skips it and everything else still works. It needs macOS 13 or later.
@@ -115,6 +116,15 @@ claude-switch delete old           # remove a profile and its saved login
 If the app doesn't close within 30 seconds (a task is still running, or a dialog is open), **nothing is switched**. The first time, macOS may ask whether Terminal can control "Claude": click **OK**.
 
 Restart any terminal `claude` sessions yourself after a switch. If you use `use` without `--restart`, quit Claude Code completely (Cmd+Q) first and reopen it afterwards; if it's running while you switch, it may write its old settings back over the new ones.
+
+### Usage per account in the menu bar
+
+Claude Code passes the 5-hour and 7-day usage percentages to its [status line](https://code.claude.com/docs/en/statusline). The installer sets the status line to `claude-switch statusline`, which saves the latest numbers for the signed-in account and shows a short line like `k · 5h 24% · 7d 41%`. The menu bar app shows them under each account.
+
+- The numbers update while you use Claude Code on that account. An account you haven't used since installing shows "not seen yet", and the menu shows when each figure was last updated.
+- Nothing is fetched from the network, and no login token is used. It only records what Claude Code already hands to the status line.
+- Claude Code provides these numbers for Pro, Max and Ultra plans, after the first reply in a session.
+- If you already have your own status line, the installer leaves it alone and prints a line you can add to it.
 
 ### Which account am I on, and how much is left?
 
@@ -184,5 +194,7 @@ npm unlink -g claude-account-switcher
 claude mcp remove -s user claude-account-switcher
 osascript -e 'quit app "Claude Account Switcher"'; rm -rf ~/Applications/"Claude Account Switcher.app"
 ```
+
+If the installer set your status line, remove the `statusLine` entry from `~/.claude/settings.json` (a backup from before is at `~/.claude/settings.json.bak-claude-account-switcher`).
 
 Then delete `~/Library/Application Support/ClaudeAccountSwitcher`, and remove the `ClaudeAccountSwitcher` items in Keychain Access if you want the saved logins gone.

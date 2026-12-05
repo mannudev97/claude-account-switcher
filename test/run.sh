@@ -203,6 +203,15 @@ echo "10. Menu bar app"
 J="$(cs list --json)"
 ok "list --json for the menu"           'python3 -c "import json,sys;d=json.loads(sys.argv[1]);assert d[\"email\"]==\"bob@example.test\" and any(p[\"active\"] and p[\"name\"]==\"personal\" for p in d[\"profiles\"])" "$J"'
 ok "list --json has no token"           '[[ "$J" != *TOKEN* ]]'
+SL="$(echo '{"rate_limits":{"five_hour":{"used_percentage":23.5,"resets_at":1999999999},"seven_day":{"used_percentage":41.2,"resets_at":1999999999}}}' | node "$ROOT/dist/cli.js" statusline)"
+ok "status line shows usage"            '[[ "$SL" == "personal · 5h 24% · 7d 41%" ]]'
+J="$(cs list --json)"
+ok "usage stored for this account"      'python3 -c "import json,sys;d=json.loads(sys.argv[1]);u=[p for p in d[\"profiles\"] if p[\"name\"]==\"personal\"][0][\"usage\"];assert u[\"five_hour\"][\"used_percentage\"]==23.5 and u[\"seven_day\"][\"used_percentage\"]==41.2" "$J"'
+ok "other accounts unaffected"          'python3 -c "import json,sys;d=json.loads(sys.argv[1]);assert all(p[\"usage\"] is None for p in d[\"profiles\"] if p[\"accountHint\"]!=\"bob@example.test\")" "$J"'
+SL="$(echo 'not json' | node "$ROOT/dist/cli.js" statusline)"
+ok "bad status line input: no crash"    '[ "$SL" = claude-switch ]'
+echo '{}' | node "$ROOT/dist/cli.js" statusline >/dev/null
+ok "no rate_limits: usage kept"         '[[ "$(cat "$STORE/usage.json")" == *41.2* ]]'
 if xcrun --find swiftc >/dev/null 2>&1; then
   ok "menu bar app compiles"            'xcrun swiftc -typecheck -swift-version 5 -target "$(uname -m)-apple-macos13.0" "$ROOT/menubar/main.swift" 2>/dev/null'
 else
