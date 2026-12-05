@@ -11,7 +11,8 @@
     "build": "tsc && chmod +x dist/server.js dist/cli.js",
     "start": "node dist/server.js",
     "dev": "tsc --watch",
-    "test": "npm run build && ./test/run.sh"
+    "test": "npm run build && ./test/run.sh",
+    "prepublishOnly": "npm test"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.4"
@@ -37,5 +38,13 @@
     "mcp",
     "account",
     "macos"
-  ]
+  ],
+  "files": [
+    "dist/*.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }

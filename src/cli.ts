@@ -79,6 +79,13 @@ async function main(): Promise<void> {
     case "delete":
       console.log(await core.deleteProfile(need("delete <name> [--force]"), flags.has("--force")));
       break;
+    case "version":
+    case "--version":
+    case "-v": {
+      const { createRequire } = await import("node:module");
+      console.log(createRequire(import.meta.url)("../package.json").version);
+      break;
+    }
     default:
       console.log(HELP);
   }

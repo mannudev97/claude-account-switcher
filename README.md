@@ -80,6 +80,10 @@ npm test
 - `--symlink` mode from v0.2 was removed because it hid `~/.claude` settings and plugins. If you used it, the next `save` or `use` turns the symlinks back into real files.
 - Upgrading from v0.2: old `keychain.json` token files in profiles are moved into the Keychain and deleted the first time each profile is used. Delete old backups in `~/Library/Application Support/ClaudeAccountSwitcher/backups/` yourself, because v0.2 backups may contain plain token files.
 
+## Security
+
+The tool makes no network requests, and the whole thing is three small files in `src/`. See [SECURITY.md](SECURITY.md) to report a problem privately, and for how releases are protected.
+
 ## Uninstall
 
 ```bash
