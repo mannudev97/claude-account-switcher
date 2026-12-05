@@ -18,60 +18,81 @@ Both the CLI and the Code tab read `~/.claude.json`, `~/.claude/` and the Keycha
 
 ## Quick start
 
-**You need:** a Mac and Node 18 or newer. Check with `node -v`; if it's missing, install it with `brew install node`.
+📦 npm: [@mannu1224/claude-account-switcher](https://www.npmjs.com/package/@mannu1224/claude-account-switcher) · 💻 GitHub: [mannudev97/claude-account-switcher](https://github.com/mannudev97/claude-account-switcher)
 
-**1. Install** (in Terminal), either from npm:
+**You need:** macOS 13+ and Node 18+. Check with `node -v`; if it's missing, install it with `brew install node`.
+
+**1. Install:**
 
 ```bash
 npm install -g @mannu1224/claude-account-switcher && claude-switch setup
 ```
 
-or from GitHub:
+Then quit Claude (Cmd+Q) and reopen it. A menu bar icon (two people in a circle) appears.
+
+<details>
+<summary>Or install from GitHub, and what setup does</summary>
 
 ```bash
 git clone https://github.com/mannudev97/claude-account-switcher.git && cd claude-account-switcher && ./install.sh
 ```
 
-Then quit Claude (Cmd+Q) and reopen it.
+Both routes do the same setup: `./install.sh` builds the CLI, links `claude-switch` globally and runs `claude-switch setup`, which registers the MCP server with Claude Code for all your projects (user scope), turns on usage tracking and builds the menu bar app on your Mac (see below). If the `claude` CLI isn't on your PATH, setup adds the MCP entry to `~/.claude.json` itself, after making a backup.
 
-Both do the same setup: `./install.sh` builds the CLI, links `claude-switch` globally and runs `claude-switch setup`, which registers the MCP server with Claude Code for all your projects (user scope), turns on usage tracking and builds the menu bar app on your Mac (see below). If the `claude` CLI isn't on your PATH, setup adds the MCP entry to `~/.claude.json` itself, after making a backup.
+</details>
 
-To update later: `npm update -g @mannu1224/claude-account-switcher && claude-switch setup`, or `git pull && ./install.sh` in the cloned folder.
+**2. Save your current account:** click the icon → **Save Current Account As…** → type a name, such as `work`. (Or in Terminal: `claude-switch save work`.)
 
-**2. Save the account you're signed into now:**
+**3. Add your second account:**
 
-```bash
-claude-switch save first
-```
+- Quit Claude (Cmd+Q).
+- Remove Claude Code's login from this Mac. Your saved copy from step 2 isn't touched, and the Desktop app's own sign-in stays as it is:
 
-**3. Add your second account.** Quit Claude (Cmd+Q), then remove Claude Code's login from this Mac. Your saved copy from step 2 isn't touched, and the Desktop app's own sign-in stays as it is:
+  ```bash
+  security delete-generic-password -s "Claude Code-credentials"
+  ```
 
-```bash
-security delete-generic-password -s "Claude Code-credentials"
-```
+- Run `claude`, type `/login`, sign in with your other account, then type `/exit`.
+- Click the icon → **Save Current Account As…** → type a name, such as `personal`.
 
-Start `claude` in Terminal, type `/login`, sign in with your other account, then type `/exit`. Save it:
+**4. Switch:** click the icon and pick an account. Claude closes and reopens on that account. You can also use Terminal (`claude-switch work`) or ask "switch to work" in the Code tab.
 
-```bash
-claude-switch save second
-```
+**5. Check usage:** click the icon → **Check Usage in Terminal**. It shows the 5-hour and weekly limits for the active account, and it works even if you only use the Desktop app. To check the other account, switch to it first.
 
-**4. Switch any time.** Click the menu bar icon (two people in a circle) and pick an account. Or, in Terminal:
+**Update:**
 
 ```bash
-claude-switch first
-claude-switch second
+npm update -g @mannu1224/claude-account-switcher && claude-switch setup
 ```
 
-Either way, it closes the Claude app, switches the account and reopens the app. You can also ask "switch to second" in the Code tab.
-
-**Check:** `claude-switch list` shows your saved accounts (`*` marks the active one). `/usage` in Claude Code shows how much of the limit you've used.
+(For a GitHub install: `git pull && ./install.sh` in the cloned folder.)
 
 Notes:
 
 - Use it only with accounts that belong to you (see the warning above).
-- It switches the login for the Code tab and terminal `claude`. The Claude Desktop app's own chat sign-in doesn't change.
-- macOS may ask for Keychain access, or whether Terminal can control "Claude". Click **Allow** or **OK**.
+- It switches Claude Code (the Code tab and terminal `claude`). The Desktop app's chat sign-in doesn't change.
+- It makes no network requests, logins stay in the macOS Keychain, and releases need 2FA.
+- Building the menu bar app needs Apple's command line tools (`xcode-select --install`). Without them, the CLI still works.
+- macOS may ask for Keychain access, or whether the app can control "Claude". Click **Allow** or **OK**.
+
+### Guided setup with Claude Code
+
+Prefer to be walked through it? Paste this into Claude Code (the Code tab or terminal `claude`):
+
+```
+Help me set up @mannu1224/claude-account-switcher (https://github.com/mannudev97/claude-account-switcher), so I can switch between my own Claude Code accounts on this Mac without losing conversations or memory.
+
+1. Before installing, read the source on GitHub (src/*.ts, menubar/main.swift) and tell me in plain words what it changes on my Mac. Confirm it makes no network calls.
+2. Check that I have macOS 13+ and Node 18+.
+3. Run: npm install -g @mannu1224/claude-account-switcher && claude-switch setup
+4. Walk me through saving my current account and adding my second one, one step at a time, waiting for me after each step.
+5. Show me how to switch and check usage from the menu bar.
+Both accounts are mine. If anything fails, run `claude-switch info` and `claude-switch --version` and fix it from that output.
+```
+
+### Share it
+
+> Switch between your own Claude Code accounts on Mac without losing conversations. Menu bar icon, one-click switch, and a usage check per account. `npm i -g @mannu1224/claude-account-switcher && claude-switch setup`. https://github.com/mannudev97/claude-account-switcher
 
 ## Menu bar app
 
