@@ -11,7 +11,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import * as core from "./core.js";
 
 const server = new Server(
-  { name: "claude-account-switcher", version: "0.3.0" },
+  { name: "claude-account-switcher", version: "0.3.1" },
   { capabilities: { tools: {} } },
 );
 

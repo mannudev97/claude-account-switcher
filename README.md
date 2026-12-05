@@ -19,7 +19,8 @@ Both the CLI and the Code tab read `~/.claude.json`, `~/.claude/` and the Keycha
 ## How it works
 
 - **Profiles** keep a copy of `~/.claude.json`, and optionally your conversations (`~/.claude/projects`, `~/.claude/sessions`).
-- **Login tokens stay in the macOS Keychain.** They're saved under the Keychain service `ClaudeAccountSwitcher` (one item per profile), never in plain files. They're written through `security -i` on stdin, so they never show up in a process's command-line arguments.
+- **Login tokens stay in the macOS Keychain.** They're saved under the Keychain service `ClaudeAccountSwitcher`, never in plain files. Saved logins are split into small chunks and written through `security -i` on stdin, so they never show up in a process's command-line arguments.
+  One exception: when you **switch**, Claude Code's own login item (about 4–5 KB) is written back in one piece. That's too long for `security -i`, which rejects lines over about 4 KB, so it's passed to `/usr/bin/security` as a hex argument for the few milliseconds the command runs. On macOS only your own user account (or root) can read another process's arguments.
 - **Default switch = login only.** Your conversations, memory, settings, plugins and MCP servers stay exactly where they are, and only the account changes. Per-account caches in `~/.claude.json` are cleared so Claude Code fetches fresh ones for the new account.
 - **Tokens stay fresh.** Claude Code refreshes OAuth tokens over time. When you switch away from an account, its profile is updated with the latest token first, so switching back doesn't hand you an expired login.
 - **Backups:** every switch first backs up your config and conversations to `~/Library/Application Support/ClaudeAccountSwitcher/backups/` (the latest 10 are kept).

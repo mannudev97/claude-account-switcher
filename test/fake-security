@@ -73,6 +73,10 @@ with open(os.path.join(KC, "argv.log"), "a") as log:
 
 if sys.argv[1:2] == ["-i"]:
     for line in sys.stdin:
+        # Like the real tool: interactive lines over ~4 KB are rejected.
+        if len(line) > 4096:
+            print(f'security: unknown command "{line[:60]}"', file=sys.stderr)
+            continue
         parts = shlex.split(line)
         if parts == ["quit"]:
             break

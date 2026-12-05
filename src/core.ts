@@ -168,14 +168,37 @@ async function secDeleteAll(service: string, account?: string): Promise<number> 
   return n;
 }
 
+/**
+ * `security -i` reads each command as one line and rejects lines over ~4 KB
+ * (measured: a 4,060-char line works, 8,060 fails). Stay safely below that.
+ */
+const SECURITY_MAX_LINE = 3900;
+
 async function secWrite(service: string, account: string, password: string): Promise<void> {
   assertKeychainArg(service);
   assertKeychainArg(account);
   const hex = Buffer.from(password, "utf8").toString("hex");
-  await securityStdin([`add-generic-password -U -s "${service}" -a "${account}" -X ${hex}`]);
+  const line = `add-generic-password -U -s "${service}" -a "${account}" -X ${hex}`;
+  let out: string;
+  if (line.length <= SECURITY_MAX_LINE) {
+    // Preferred: secret goes over stdin, never into argv.
+    out = await securityStdin([line]);
+  } else {
+    // Too long for `security -i`. Claude Code's own login item is one value of
+    // several KB and has to be written whole, so pass it as a hex argument.
+    // macOS only lets processes of the same user (or root) read another
+    // process's arguments, and the process lives for milliseconds.
+    try {
+      const r = await execFileP(SECURITY_BIN, ["add-generic-password", "-U", "-s", service, "-a", account, "-X", hex]);
+      out = r.stdout + r.stderr;
+    } catch (e: any) {
+      out = String(e?.stderr || e?.message || e);
+    }
+  }
   const check = await secFind(service, account);
   if (!check || decodeSecret(check.password) !== password) {
-    throw new Error(`Keychain write failed for "${service}"`);
+    const why = out.replace(/[0-9a-f]{16,}/gi, "<hex>").trim().slice(0, 200);
+    throw new Error(`Keychain write failed for "${service}"${why ? `: ${why}` : ""}`);
   }
 }
 
@@ -216,17 +239,46 @@ async function writeClaudeTokens(items: KeychainItem[]): Promise<string[]> {
   return notes;
 }
 
+/**
+ * Saved logins are split into chunks so every write fits through `security -i`
+ * on stdin: item "<slot>" holds {"v":2,"chunks":n}, items "<slot>#0".."#n-1"
+ * hold the base64 of the JSON, ~1,800 chars each.
+ */
+const CHUNK = 1800;
+
 async function storeTokens(slot: string, items: KeychainItem[]): Promise<void> {
-  await secWrite(STORE_SERVICE, slot, JSON.stringify(items));
+  const b64 = Buffer.from(JSON.stringify(items), "utf8").toString("base64");
+  const chunks = b64.match(new RegExp(`.{1,${CHUNK}}`, "g")) ?? [""];
+  for (let i = 0; i < chunks.length; i++) await secWrite(STORE_SERVICE, `${slot}#${i}`, chunks[i]);
+  await secWrite(STORE_SERVICE, slot, JSON.stringify({ v: 2, chunks: chunks.length }));
+  // Drop leftover chunks from an older, longer value.
+  for (let i = chunks.length; await secHas(STORE_SERVICE, `${slot}#${i}`); i++) {
+    await secDeleteAll(STORE_SERVICE, `${slot}#${i}`);
+  }
 }
 
 async function loadTokens(slot: string): Promise<KeychainItem[] | null> {
-  const it = await secFind(STORE_SERVICE, slot);
-  if (!it) return null;
+  const head = await secFind(STORE_SERVICE, slot);
+  if (!head) return null;
   try {
-    return JSON.parse(decodeSecret(it.password)) as KeychainItem[];
+    const h = JSON.parse(decodeSecret(head.password));
+    if (Array.isArray(h)) return h as KeychainItem[]; // v0.3.0 single-item format
+    let b64 = "";
+    for (let i = 0; i < h.chunks; i++) {
+      const c = await secFind(STORE_SERVICE, `${slot}#${i}`);
+      if (!c) return null;
+      b64 += decodeSecret(c.password);
+    }
+    return JSON.parse(Buffer.from(b64, "base64").toString("utf8")) as KeychainItem[];
   } catch {
     return null;
+  }
+}
+
+async function removeTokens(slot: string): Promise<void> {
+  await secDeleteAll(STORE_SERVICE, slot);
+  for (let i = 0; await secHas(STORE_SERVICE, `${slot}#${i}`); i++) {
+    await secDeleteAll(STORE_SERVICE, `${slot}#${i}`);
   }
 }
 
@@ -503,7 +555,7 @@ export async function deleteProfile(name: string, force = false): Promise<string
     throw new Error(`"${name}" is the active profile. Switch to another first, or pass --force.`);
   }
   await fs.rm(target, { recursive: true, force: true });
-  await secDeleteAll(STORE_SERVICE, `profile:${name}`);
+  await removeTokens(`profile:${name}`);
   if (st.activeProfile === name) await setState({ activeProfile: null });
   return `Deleted profile "${name}" and its saved login.`;
 }

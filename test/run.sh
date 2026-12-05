@@ -20,7 +20,13 @@ email() { python3 -c "import json;print(json.load(open('$HOME/.claude.json')).ge
 cfgkey() { python3 -c "import json;print('yes' if '$1' in json.load(open('$HOME/.claude.json')) else 'no')"; }
 token() { python3 -c "
 import json;items=json.load(open('$FAKE_KC/items.json'))
-print(next((i['p'] for i in items if i['s']=='$1' and ('${2:-}'=='' or i['a']=='${2:-}')),''))"; }
+p=next((i['p'] for i in items if i['s']=='$1' and ('${2:-}'=='' or i['a']=='${2:-}')),'')
+# Saved logins are chunked: reassemble {\"v\":2,\"chunks\":n} + slot#i (base64)
+if '$1'=='ClaudeAccountSwitcher' and p.startswith('{'):
+    import base64; h=json.loads(p); acct='${2:-}'
+    b=''.join(next(i['p'] for i in items if i['s']=='$1' and i['a']==f'{acct}#{n}') for n in range(h['chunks']))
+    p=base64.b64decode(b).decode()
+print(p)"; }
 signin() { # simulate /login in Claude Code as $1 with token $2
   python3 - "$1" <<'EOF'
 import json,os,sys
@@ -106,9 +112,20 @@ signin carol '{"claudeAiOauth":{"accessToken":"TOKEN-CAROL-ñ-é"}}'
 cs save carol >/dev/null; cs use old >/dev/null; cs use carol >/dev/null
 ok "non-ASCII token survives round trip" '[ "$(token "Claude Code-credentials")" = "{\"claudeAiOauth\":{\"accessToken\":\"TOKEN-CAROL-ñ-é\"}}" ]'
 
+BIG="TOKEN-BIG-$(python3 -c "print('A'*4500)")"
+signin dave "{\"claudeAiOauth\":{\"accessToken\":\"$BIG\"}}"
+: > "$FAKE_KC/argv.log"
+ok "save works with a 4.5 KB real-size token" '[[ "$(cs save dave)" == *"Saved profile"* ]]'
+ok "saved login written in chunks"      '[ "$(python3 -c "import json;print(sum(1 for i in json.load(open(\"$FAKE_KC/items.json\")) if i[\"a\"].startswith(\"profile:dave#\")))")" -ge 3 ]'
+ok "saving never puts token in argv"    '! grep -qiE "TOKEN-|544f4b454e2d" "$FAKE_KC/argv.log"'
+cs use carol >/dev/null; cs use dave >/dev/null
+ok "4.5 KB token restored whole"        '[ "$(token "Claude Code-credentials")" = "{\"claudeAiOauth\":{\"accessToken\":\"$BIG\"}}" ]'
+cs delete carol >/dev/null
+ok "delete removes all chunks"          '[ "$(python3 -c "import json;print(sum(1 for i in json.load(open(\"$FAKE_KC/items.json\")) if i[\"a\"].startswith(\"profile:carol\")))")" = 0 ]'
+
 echo "7. Secrets"
 ok "no token text anywhere in store"    '! grep -rq "TOKEN-" "$STORE"'
-ok "no token in any security argv"      '! grep -q "TOKEN-" "$FAKE_KC/argv.log"'
+ok "argv only for Claude's own item >4KB" '! grep -iE "TOKEN-|544f4b454e2d" "$FAKE_KC/argv.log" | grep -qv "Claude Code-credentials"'
 for i in $(seq 1 12); do cs backup "b$i" >/dev/null; done
 ok "backups capped at 10"               '[ "$(ls "$STORE/backups" | wc -l | tr -d " ")" = 10 ]'
 
