@@ -16,6 +16,55 @@ Both the CLI and the Code tab read `~/.claude.json`, `~/.claude/` and the Keycha
 
 > **Use it only with accounts that belong to you.** Sharing a Claude account, or signing into someone else's account to get past your usage limits, is against Anthropic's terms and can get the accounts suspended. If you keep hitting limits, look at a higher plan, extra usage, or an API key.
 
+## Quick start
+
+**You need:** a Mac and Node 18 or newer. Check with `node -v`; if it's missing, install it with `brew install node`.
+
+**1. Install** (in Terminal):
+
+```bash
+git clone https://github.com/mannudev97/claude-account-switcher.git && cd claude-account-switcher && ./install.sh
+```
+
+Then quit Claude (Cmd+Q) and reopen it.
+
+The installer builds the CLI, links `claude-switch` globally, and registers the MCP server with Claude Code for all your projects (user scope). If the `claude` CLI isn't on your PATH, it adds the entry to `~/.claude.json` itself, after making a backup.
+
+**2. Save the account you're signed into now:**
+
+```bash
+claude-switch save first
+```
+
+**3. Add your second account.** Quit Claude (Cmd+Q), then remove Claude Code's login from this Mac. Your saved copy from step 2 isn't touched, and the Desktop app's own sign-in stays as it is:
+
+```bash
+security delete-generic-password -s "Claude Code-credentials"
+```
+
+Start `claude` in Terminal, type `/login`, sign in with your other account, then type `/exit`. Save it:
+
+```bash
+claude-switch save second
+```
+
+**4. Switch any time:**
+
+```bash
+claude-switch first
+claude-switch second
+```
+
+Each one closes the Claude app, switches the account and reopens the app. You can also ask "switch to second" in the Code tab.
+
+**Check:** `claude-switch list` shows your saved accounts (`*` marks the active one). `/usage` in Claude Code shows how much of the limit you've used.
+
+Notes:
+
+- Use it only with accounts that belong to you (see the warning above).
+- It switches the login for the Code tab and terminal `claude`. The Claude Desktop app's own chat sign-in doesn't change.
+- macOS may ask for Keychain access, or whether Terminal can control "Claude". Click **Allow** or **OK**.
+
 ## How it works
 
 - **Profiles** keep a copy of `~/.claude.json`, and optionally your conversations (`~/.claude/projects`, `~/.claude/sessions`).
@@ -24,18 +73,6 @@ Both the CLI and the Code tab read `~/.claude.json`, `~/.claude/` and the Keycha
 - **Default switch = login only.** Your conversations, memory, settings, plugins and MCP servers stay exactly where they are, and only the account changes. Per-account caches in `~/.claude.json` are cleared so Claude Code fetches fresh ones for the new account.
 - **Tokens stay fresh.** Claude Code refreshes OAuth tokens over time. When you switch away from an account, its profile is updated with the latest token first, so switching back doesn't hand you an expired login.
 - **Backups:** every switch first backs up your config and conversations to `~/Library/Application Support/ClaudeAccountSwitcher/backups/` (the latest 10 are kept).
-
-## Install
-
-Requires macOS and Node 18+.
-
-```bash
-git clone https://github.com/mannudev97/claude-account-switcher.git
-cd claude-account-switcher
-./install.sh
-```
-
-This builds the CLI, links `claude-switch` globally, and registers the MCP server with Claude Code for all your projects (user scope). If the `claude` CLI isn't on your PATH, it adds the entry to `~/.claude.json` itself, after making a backup. Restart Claude Code afterwards.
 
 ## Usage
 
@@ -101,6 +138,23 @@ The test suite runs everything against a throwaway home folder, a fake `security
 ```bash
 npm test
 ```
+
+## Troubleshooting
+
+If something goes wrong, run these two commands and include their output when you ask for help or open an issue:
+
+```bash
+claude-switch info
+claude-switch --version
+```
+
+They show which account is signed in, whether its login is saved, and which version you have. They never print a login token, but `info` does show your email and account IDs: blank those out before posting the output in a public issue.
+
+- **"Keychain write failed"**: update to v0.3.1 or later (`git pull && ./install.sh`).
+- **The app didn't reopen after a switch from the Code tab**: see `~/Library/Application Support/ClaudeAccountSwitcher/last-switch.log`.
+- **Claude Code shows the login screen after a switch**: that profile has no saved login. Sign in again, then `claude-switch save <name>`.
+
+Report security problems privately, as described in [SECURITY.md](SECURITY.md), not in a public issue.
 
 ## Known limits
 
