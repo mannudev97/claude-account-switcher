@@ -20,7 +20,7 @@ echo "==> Building TypeScript"
 npm run build
 
 echo "==> Linking CLI globally (claude-switch)"
-npm link
+npm link --no-package-lock
 
 echo
 echo "==> Registering MCP server with Claude Code"
