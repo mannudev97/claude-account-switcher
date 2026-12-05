@@ -9,7 +9,7 @@ Claude Code has no built-in account switcher in the Desktop app. Signing out and
 | | Follows `claude-switch use`? |
 |---|---|
 | Terminal `claude` CLI | Yes |
-| Claude Desktop app: **Code tab** | Yes (quit the app with Cmd+Q before switching, reopen after) |
+| Claude Desktop app: **Code tab** | Yes (`claude-switch <name>` closes and reopens the app for you) |
 | Claude Desktop app: its own sign-in (chat, the account shown in the app) | No. It's stored separately by the app. Switch it with **Log out** in the app. |
 
 Both the CLI and the Code tab read `~/.claude.json`, `~/.claude/` and the Keychain item `Claude Code-credentials`, which is what this tool swaps.
@@ -44,17 +44,35 @@ claude-switch save work            # save the account you're signed into
 # In Claude Code, sign out and sign in with your other account, then:
 claude-switch save personal
 
+claude-switch work                 # switch: closes the Claude app, switches, reopens it
+claude-switch personal             # and back
+
 claude-switch list                 # * marks the active profile
 claude-switch info                 # signed-in account + Keychain status
 
-claude-switch use work             # switch login; conversations stay
+claude-switch use work             # switch without touching the app (quit it yourself first)
 claude-switch use personal --full  # also swap conversations (see below)
 
 claude-switch backup               # manual backup
 claude-switch delete old           # remove a profile and its saved login
 ```
 
-**Quit Claude Code completely (Cmd+Q) before switching, and reopen it afterwards.** If Claude Code is running while you switch, it may write its old settings back over the new ones.
+### Switching in one step
+
+`claude-switch <name>` (the same as `claude-switch use <name> --restart`):
+
+1. asks the Claude Desktop app to quit, the same as Cmd+Q, and waits until it has closed,
+2. switches the login,
+3. reopens the app.
+
+If the app doesn't close within 30 seconds (a task is still running, or a dialog is open), **nothing is switched**. The first time, macOS may ask whether Terminal can control "Claude": click **OK**.
+
+Restart any terminal `claude` sessions yourself after a switch. If you use `use` without `--restart`, quit Claude Code completely (Cmd+Q) first and reopen it afterwards; if it's running while you switch, it may write its old settings back over the new ones.
+
+### Which account am I on, and how much is left?
+
+- **Account:** run `claude-switch info`, or in the Desktop app's Code tab ask "which account am I using?".
+- **Usage limits:** in Claude Code (the Code tab or terminal `claude`), type `/usage`. It shows the limits for the account that's signed in right now. To see another account's usage, switch to it first. This tool never contacts Anthropic, so it can't show usage itself.
 
 ### Login only (default) vs `--full`
 
@@ -68,9 +86,9 @@ With `--full`, the current conversations are saved to the outgoing profile befor
 
 ## Inside Claude Code (MCP)
 
-Ask things like "list my saved accounts" or "save this account as work". Tools: `current_account`, `list_profiles`, `save_profile`, `switch_profile`, `backup_current`, `delete_profile`, `list_projects`, `list_sessions`, `clear_keychain` (signs you out; requires `confirm: true`).
+Ask things like "which account am I using?", "list my saved accounts", "save this account as work" or "switch to personal". Switching from inside the Code tab closes the app and reopens it on the new account a couple of seconds later (`restart: false` skips that). Tools: `current_account`, `list_profiles`, `save_profile`, `switch_profile`, `backup_current`, `delete_profile`, `list_projects`, `list_sessions`, `clear_keychain` (signs you out; requires `confirm: true`).
 
-Tool calls run one at a time, so overlapping requests can't interleave. Remember that a switch needs a Claude Code restart to take effect.
+Tool calls run one at a time, so overlapping requests can't interleave. If a switch from inside the app doesn't reopen it, see `~/Library/Application Support/ClaudeAccountSwitcher/last-switch.log`.
 
 ## Keychain prompts
 
@@ -78,7 +96,7 @@ macOS may ask whether `security` can access a Claude Code Keychain item. Click *
 
 ## Testing
 
-The test suite runs everything against a throwaway home folder and a fake `security` command, so it never touches your real account or Keychain:
+The test suite runs everything against a throwaway home folder, a fake `security` command and a fake Claude app, so it never touches your real account, Keychain or app:
 
 ```bash
 npm test
@@ -93,7 +111,7 @@ npm test
 
 ## Security
 
-The tool makes no network requests, and the whole thing is three small files in `src/`. See [SECURITY.md](SECURITY.md) to report a problem privately, and for how releases are protected.
+The tool makes no network requests, and the whole thing is four small files in `src/`. To close and reopen the app it only runs `/usr/bin/osascript` and `/usr/bin/open`. See [SECURITY.md](SECURITY.md) to report a problem privately, and for how releases are protected.
 
 ## Uninstall
 

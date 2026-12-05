@@ -616,6 +616,11 @@ export async function listSessions(projectId: string): Promise<unknown[]> {
   return out.sort((a: any, b: any) => b.modified.localeCompare(a.modified));
 }
 
+export async function profileExists(name: string): Promise<boolean> {
+  assertSafeName(name);
+  return exists(path.join(profileDir(name), "meta.json"));
+}
+
 export async function init(): Promise<void> {
   await ensureDir(PROFILES_DIR);
   await ensureDir(BACKUPS_DIR);

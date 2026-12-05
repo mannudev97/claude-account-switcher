@@ -20,4 +20,4 @@ You'll get a reply as soon as possible. Please include the steps to reproduce an
 ## Checking what you install
 
 - The tool makes **no network requests**. It only reads and writes `~/.claude.json`, `~/.claude/`, its own folder in `~/Library/Application Support/ClaudeAccountSwitcher/`, and the macOS Keychain (through `/usr/bin/security`).
-- All the logic is in three small files: `src/core.ts`, `src/cli.ts` and `src/server.ts`. Read them before installing.
+- All the logic is in four small files: `src/core.ts`, `src/app.ts`, `src/cli.ts` and `src/server.ts`. Read them before installing. `src/app.ts` only runs `/usr/bin/osascript` (to check whether the Claude app is running and ask it to quit) and `/usr/bin/open` (to reopen it).

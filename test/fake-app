@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Stand-in for /usr/bin/osascript and /usr/bin/open, used only by test/run.sh.
+# The fake Claude app is "running" while $FAKE_APP/running exists.
+# Creating $FAKE_APP/stuck makes it ignore quit requests.
+set -u
+case "$(basename "$0")" in
+  fake-open)
+    touch "$FAKE_APP/running"; echo open >> "$FAKE_APP/events" ;;
+  *)
+    script="${2:-}"
+    if [[ "$script" == *"is running"* ]]; then
+      [ -e "$FAKE_APP/running" ] && echo true || echo false
+    elif [[ "$script" == *"to quit"* ]]; then
+      echo quit >> "$FAKE_APP/events"
+      [ -e "$FAKE_APP/stuck" ] || rm -f "$FAKE_APP/running"
+    else
+      echo "fake-osascript: unsupported $script" >&2; exit 1
+    fi ;;
+esac
