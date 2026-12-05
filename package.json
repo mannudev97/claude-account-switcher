@@ -1,5 +1,5 @@
 {
-  "name": "claude-account-switcher",
+  "name": "@mannu1224/claude-account-switcher",
   "version": "0.7.0",
   "description": "Switch between your own Claude Code accounts on macOS without losing conversations or memory (CLI + MCP server)",
   "type": "module",

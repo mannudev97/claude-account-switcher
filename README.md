@@ -20,7 +20,13 @@ Both the CLI and the Code tab read `~/.claude.json`, `~/.claude/` and the Keycha
 
 **You need:** a Mac and Node 18 or newer. Check with `node -v`; if it's missing, install it with `brew install node`.
 
-**1. Install** (in Terminal):
+**1. Install** (in Terminal), either from npm:
+
+```bash
+npm install -g @mannu1224/claude-account-switcher && claude-switch setup
+```
+
+or from GitHub:
 
 ```bash
 git clone https://github.com/mannudev97/claude-account-switcher.git && cd claude-account-switcher && ./install.sh
@@ -28,7 +34,9 @@ git clone https://github.com/mannudev97/claude-account-switcher.git && cd claude
 
 Then quit Claude (Cmd+Q) and reopen it.
 
-The installer builds the CLI, links `claude-switch` globally, and registers the MCP server with Claude Code for all your projects (user scope). If the `claude` CLI isn't on your PATH, it adds the entry to `~/.claude.json` itself, after making a backup. It also builds the menu bar app on your Mac (see below).
+Both do the same setup: `./install.sh` builds the CLI, links `claude-switch` globally and runs `claude-switch setup`, which registers the MCP server with Claude Code for all your projects (user scope), turns on usage tracking and builds the menu bar app on your Mac (see below). If the `claude` CLI isn't on your PATH, setup adds the MCP entry to `~/.claude.json` itself, after making a backup.
+
+To update later: `npm update -g @mannu1224/claude-account-switcher && claude-switch setup`, or `git pull && ./install.sh` in the cloned folder.
 
 **2. Save the account you're signed into now:**
 
@@ -190,7 +198,7 @@ The tool makes no network requests, and the whole thing is four small files in `
 ## Uninstall
 
 ```bash
-npm unlink -g claude-account-switcher
+npm uninstall -g @mannu1224/claude-account-switcher   # or, for a GitHub install: npm unlink -g @mannu1224/claude-account-switcher
 claude mcp remove -s user claude-account-switcher
 osascript -e 'quit app "Claude Account Switcher"'; rm -rf ~/Applications/"Claude Account Switcher.app"
 ```

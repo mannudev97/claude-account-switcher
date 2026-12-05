@@ -20,6 +20,8 @@ echo "==> Building TypeScript"
 npm run build
 
 echo "==> Linking CLI globally (claude-switch)"
+# Older versions were linked under the unscoped name; remove that link first.
+npm unlink -g claude-account-switcher >/dev/null 2>&1 || true
 npm link --no-package-lock
 
 echo
