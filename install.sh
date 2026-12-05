@@ -61,6 +61,32 @@ fi
 echo "   Restart Claude Code (Cmd+Q, reopen) to load it."
 
 echo
+echo "==> Menu bar app"
+SUPPORT="$HOME/Library/Application Support/ClaudeAccountSwitcher"
+MENU_APP="$HOME/Applications/Claude Account Switcher.app"
+mkdir -p "$SUPPORT"
+# Tells the menu bar app where node and the CLI are (it has no shell PATH).
+python3 - "$NODE_BIN" "$SCRIPT_DIR/dist/cli.js" "$SUPPORT/menubar.json" <<'PY'
+import json, os, sys
+tmp = sys.argv[3] + ".tmp"
+json.dump({"node": sys.argv[1], "cli": sys.argv[2]}, open(tmp, "w"))
+os.chmod(tmp, 0o600)
+os.replace(tmp, sys.argv[3])
+PY
+if xcrun --find swiftc >/dev/null 2>&1; then
+  osascript -e 'if application id "io.github.mannudev97.claude-account-switcher" is running then tell application id "io.github.mannudev97.claude-account-switcher" to quit' >/dev/null 2>&1 || true
+  if "$SCRIPT_DIR/menubar/build.sh" "$MENU_APP" >/dev/null; then
+    open "$MENU_APP"
+    echo "   Installed: ~/Applications/Claude Account Switcher.app (look for the icon in the menu bar)."
+  else
+    echo "   Couldn't build the menu bar app; the CLI works without it."
+  fi
+else
+  echo "   Skipped: needs Apple's command line tools (run: xcode-select --install, then ./install.sh again)."
+  echo "   The CLI works without it."
+fi
+
+echo
 echo "==> Done."
 echo
 echo "Next steps:"

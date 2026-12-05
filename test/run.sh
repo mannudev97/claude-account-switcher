@@ -199,6 +199,16 @@ ok "MCP: answers before the app closes" '[[ "$MCP_OUT" == *"Switching to \"perso
 ok "MCP: switch finishes in background" '[ "$(email)" = bob@example.test ] && [ "$(events)" = "quit open " ]'
 ok "MCP: log written"                   '[ -s "$STORE/last-switch.log" ]'
 
+echo "10. Menu bar app"
+J="$(cs list --json)"
+ok "list --json for the menu"           'python3 -c "import json,sys;d=json.loads(sys.argv[1]);assert d[\"email\"]==\"bob@example.test\" and any(p[\"active\"] and p[\"name\"]==\"personal\" for p in d[\"profiles\"])" "$J"'
+ok "list --json has no token"           '[[ "$J" != *TOKEN* ]]'
+if xcrun --find swiftc >/dev/null 2>&1; then
+  ok "menu bar app compiles"            'xcrun swiftc -typecheck -swift-version 5 -target "$(uname -m)-apple-macos13.0" "$ROOT/menubar/main.swift" 2>/dev/null'
+else
+  echo "  skip menu bar app compiles (no swiftc)"
+fi
+
 [[ "$T" == */cas-test.* ]] && rm -rf "$T"
 echo
 echo "$PASS passed, $FAIL failed"

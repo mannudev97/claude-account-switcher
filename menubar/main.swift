@@ -1,0 +1,201 @@
+// Claude Account Switcher: menu bar app.
+// A thin front end for the `claude-switch` CLI: every action runs the CLI,
+// so the menu does exactly what the terminal commands do. It never reads
+// or handles login tokens itself.
+//
+// Built locally by install.sh with swiftc; it has no network access.
+
+import AppKit
+import ServiceManagement
+
+let supportDir = FileManager.default.homeDirectoryForCurrentUser
+    .appendingPathComponent("Library/Application Support/ClaudeAccountSwitcher")
+let repoURL = URL(string: "https://github.com/mannudev97/claude-account-switcher#readme")!
+
+/// Where node and the CLI live, written by install.sh.
+struct Paths: Decodable { let node: String; let cli: String }
+
+struct Profile: Decodable { let name: String; let accountHint: String?; let active: Bool }
+struct State: Decodable { let email: String?; let activeProfile: String?; let profiles: [Profile] }
+
+func isSafeName(_ s: String) -> Bool {
+    s != "." && s != ".." && !s.isEmpty && s.range(of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private var statusItem: NSStatusItem!
+    private var busyText: String?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem.button?.image = NSImage(systemSymbolName: "person.2.circle",
+                                           accessibilityDescription: "Claude account switcher")
+        let menu = NSMenu()
+        menu.delegate = self
+        statusItem.menu = menu
+    }
+
+    // MARK: running the CLI
+
+    private func loadPaths() -> Paths? {
+        let url = supportDir.appendingPathComponent("menubar.json")
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(Paths.self, from: data)
+    }
+
+    /// Runs `node cli.js <args>` and returns (exit code, combined output).
+    private func runCLI(_ args: [String]) -> (Int32, String) {
+        guard let paths = loadPaths() else {
+            return (1, "Setup file not found. Run ./install.sh again in the claude-account-switcher folder.")
+        }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: paths.node)
+        p.arguments = [paths.cli] + args
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = pipe
+        do { try p.run() } catch { return (1, "Couldn't run claude-switch: \(error.localizedDescription)") }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return (p.terminationStatus, String(decoding: data, as: UTF8.self))
+    }
+
+    // MARK: menu
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+
+        if let busy = busyText {
+            menu.addItem(disabled(busy))
+            menu.addItem(.separator())
+        }
+
+        let (code, out) = runCLI(["list", "--json"])
+        if code == 0, let state = try? JSONDecoder().decode(State.self, from: Data(out.utf8)) {
+            menu.addItem(disabled("Claude Code: \(state.email ?? "not signed in")"))
+            menu.addItem(.separator())
+            if state.profiles.isEmpty {
+                menu.addItem(disabled("No saved accounts yet"))
+            } else {
+                menu.addItem(disabled("Switch to"))
+                for p in state.profiles {
+                    let title = p.accountHint.map { "\(p.name)  (\($0))" } ?? p.name
+                    let item = NSMenuItem(title: title, action: #selector(switchTo(_:)), keyEquivalent: "")
+                    item.target = self
+                    item.representedObject = p.name
+                    item.state = p.active ? .on : .off
+                    item.isEnabled = busyText == nil
+                    menu.addItem(item)
+                }
+            }
+        } else {
+            menu.addItem(disabled("claude-switch isn't working"))
+            menu.addItem(disabled(String(out.prefix(80))))
+        }
+
+        menu.addItem(.separator())
+        menu.addItem(action("Save Current Account As…", #selector(saveCurrent)))
+        menu.addItem(action("Show Last Switch Log", #selector(showLog)))
+        let login = action("Open at Login", #selector(toggleLogin(_:)))
+        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        menu.addItem(login)
+        menu.addItem(action("Help", #selector(openHelp)))
+        menu.addItem(.separator())
+        menu.addItem(action("Quit Account Switcher", #selector(quit)))
+    }
+
+    private func disabled(_ title: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        return item
+    }
+
+    private func action(_ title: String, _ sel: Selector) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: sel, keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
+    // MARK: actions
+
+    @objc private func switchTo(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String, isSafeName(name), busyText == nil else { return }
+        let confirm = NSAlert()
+        confirm.messageText = "Switch Claude Code to \"\(name)\"?"
+        confirm.informativeText = "The Claude app will close and reopen on this account. Any task running in it will stop. Conversations and memory are kept."
+        confirm.addButton(withTitle: "Switch")
+        confirm.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        guard confirm.runModal() == .alertFirstButtonReturn else { return }
+
+        busyText = "Switching to \(name)…"
+        DispatchQueue.global(qos: .userInitiated).async {
+            let (code, out) = self.runCLI([name])
+            DispatchQueue.main.async {
+                self.busyText = nil
+                if code != 0 { self.show("Switch failed", out) }
+            }
+        }
+    }
+
+    @objc private func saveCurrent() {
+        let alert = NSAlert()
+        alert.messageText = "Save the signed-in account"
+        alert.informativeText = "Name for this account (letters, digits, dot, dash, underscore):"
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+        field.placeholderString = "work"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let name = field.stringValue.trimmingCharacters(in: .whitespaces)
+        guard isSafeName(name) else {
+            show("Invalid name", "Use only letters, digits, dot, dash and underscore.")
+            return
+        }
+        let (code, out) = runCLI(["save", name])
+        show(code == 0 ? "Saved" : "Save failed", out)
+    }
+
+    @objc private func showLog() {
+        let log = supportDir.appendingPathComponent("last-switch.log")
+        if FileManager.default.fileExists(atPath: log.path) {
+            NSWorkspace.shared.open(log)
+        } else {
+            show("No log yet", "A log is written when you switch from inside the Claude app's Code tab.")
+        }
+    }
+
+    @objc private func toggleLogin(_ sender: NSMenuItem) {
+        do {
+            if SMAppService.mainApp.status == .enabled {
+                try SMAppService.mainApp.unregister()
+            } else {
+                try SMAppService.mainApp.register()
+            }
+        } catch {
+            show("Couldn't change Open at Login",
+                 "\(error.localizedDescription)\n\nYou can add the app yourself in System Settings > General > Login Items.")
+        }
+    }
+
+    @objc private func openHelp() { NSWorkspace.shared.open(repoURL) }
+
+    @objc private func quit() { NSApp.terminate(nil) }
+
+    private func show(_ title: String, _ text: String) {
+        let a = NSAlert()
+        a.messageText = title
+        a.informativeText = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1500))
+        NSApp.activate(ignoringOtherApps: true)
+        a.runModal()
+    }
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()

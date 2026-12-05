@@ -28,7 +28,7 @@ git clone https://github.com/mannudev97/claude-account-switcher.git && cd claude
 
 Then quit Claude (Cmd+Q) and reopen it.
 
-The installer builds the CLI, links `claude-switch` globally, and registers the MCP server with Claude Code for all your projects (user scope). If the `claude` CLI isn't on your PATH, it adds the entry to `~/.claude.json` itself, after making a backup.
+The installer builds the CLI, links `claude-switch` globally, and registers the MCP server with Claude Code for all your projects (user scope). If the `claude` CLI isn't on your PATH, it adds the entry to `~/.claude.json` itself, after making a backup. It also builds the menu bar app on your Mac (see below).
 
 **2. Save the account you're signed into now:**
 
@@ -48,14 +48,14 @@ Start `claude` in Terminal, type `/login`, sign in with your other account, then
 claude-switch save second
 ```
 
-**4. Switch any time:**
+**4. Switch any time.** Click the menu bar icon (two people in a circle) and pick an account. Or, in Terminal:
 
 ```bash
 claude-switch first
 claude-switch second
 ```
 
-Each one closes the Claude app, switches the account and reopens the app. You can also ask "switch to second" in the Code tab.
+Either way, it closes the Claude app, switches the account and reopens the app. You can also ask "switch to second" in the Code tab.
 
 **Check:** `claude-switch list` shows your saved accounts (`*` marks the active one). `/usage` in Claude Code shows how much of the limit you've used.
 
@@ -64,6 +64,16 @@ Notes:
 - Use it only with accounts that belong to you (see the warning above).
 - It switches the login for the Code tab and terminal `claude`. The Claude Desktop app's own chat sign-in doesn't change.
 - macOS may ask for Keychain access, or whether Terminal can control "Claude". Click **Allow** or **OK**.
+
+## Menu bar app
+
+The installer builds **Claude Account Switcher** into `~/Applications` and starts it. Its menu shows:
+
+- which account Claude Code is signed into,
+- your saved accounts (a check mark shows the active one). Click one to switch: it asks first, then closes the Claude app, switches and reopens it,
+- **Save Current Account As…**, **Show Last Switch Log**, **Open at Login** and **Help**.
+
+It's a small Swift app (`menubar/main.swift`) that runs the same `claude-switch` commands, so it never touches login tokens itself and makes no network requests. It's compiled on your own Mac and ad-hoc signed, so macOS doesn't block it as a download from an unknown developer. Building it needs Apple's command line tools (`xcode-select --install`); without them the installer skips it and everything else still works. It needs macOS 13 or later.
 
 ## How it works
 
@@ -165,13 +175,14 @@ Report security problems privately, as described in [SECURITY.md](SECURITY.md), 
 
 ## Security
 
-The tool makes no network requests, and the whole thing is four small files in `src/`. To close and reopen the app it only runs `/usr/bin/osascript` and `/usr/bin/open`. See [SECURITY.md](SECURITY.md) to report a problem privately, and for how releases are protected.
+The tool makes no network requests, and the whole thing is four small files in `src/` plus the menu bar app in `menubar/main.swift`. To close and reopen the app it only runs `/usr/bin/osascript` and `/usr/bin/open`. See [SECURITY.md](SECURITY.md) to report a problem privately, and for how releases are protected.
 
 ## Uninstall
 
 ```bash
 npm unlink -g claude-account-switcher
-claude mcp remove claude-account-switcher
+claude mcp remove -s user claude-account-switcher
+osascript -e 'quit app "Claude Account Switcher"'; rm -rf ~/Applications/"Claude Account Switcher.app"
 ```
 
 Then delete `~/Library/Application Support/ClaudeAccountSwitcher`, and remove the `ClaudeAccountSwitcher` items in Keychain Access if you want the saved logins gone.

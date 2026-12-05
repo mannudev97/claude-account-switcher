@@ -15,7 +15,7 @@ Quick switch:
                                and reopen it (same as: use <name> --restart)
 
 Commands:
-  list                         show saved profiles (* = active)
+  list [--json]                show saved profiles (* = active)
   info                         show the signed-in account and Keychain status
   save   <name> [flags]        save the signed-in account as a profile
                                flags: --no-data      don't copy conversations
@@ -46,6 +46,18 @@ async function main(): Promise<void> {
   switch (cmd) {
     case "list": {
       const profiles = await core.listProfiles();
+      if (flags.has("--json")) {
+        // Used by the menu bar app. No tokens: account email and profile names only.
+        const info = await core.currentInfo();
+        console.log(
+          JSON.stringify({
+            email: info.email ?? null,
+            activeProfile: info.activeProfile ?? null,
+            profiles: profiles.map((p) => ({ name: p.name, accountHint: p.accountHint ?? null, active: p.active })),
+          }),
+        );
+        break;
+      }
       console.log(
         profiles.length
           ? profiles.map((p) => `${p.active ? "* " : "  "}${p.name}${p.accountHint ? ` (${p.accountHint})` : ""}`).join("\n")
