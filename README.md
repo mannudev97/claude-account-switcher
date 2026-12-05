@@ -106,6 +106,20 @@ The installer builds **Claude Account Switcher** into `~/Applications` and start
 
 It's a small Swift app (`menubar/main.swift`) that runs the same `claude-switch` commands, so it never touches login tokens itself and makes no network requests. It's compiled on your own Mac and ad-hoc signed, so macOS doesn't block it as a download from an unknown developer. Building it needs Apple's command line tools (`xcode-select --install`); without them the installer skips it and everything else still works. It needs macOS 13 or later.
 
+### If you quit the menu bar app
+
+Start it again any of these ways:
+
+1. **Spotlight:** press **Cmd+Space**, type **Claude Account Switcher**, press **Enter**.
+2. **Finder:** open your home folder → **Applications** (the one inside your home folder, not the main Applications folder) → double-click **Claude Account Switcher**.
+3. **Terminal:**
+
+   ```bash
+   open ~/Applications/"Claude Account Switcher.app"
+   ```
+
+The icon comes back with all your saved accounts. To have it start every time you log in, click the icon and tick **Open at Login**. If the app is missing (for example after deleting it), `claude-switch setup` rebuilds and starts it.
+
 ## How it works
 
 - **Profiles** keep a copy of `~/.claude.json`, and optionally your conversations (`~/.claude/projects`, `~/.claude/sessions`).
