@@ -129,7 +129,8 @@ Restart any terminal `claude` sessions yourself after a switch. If you use `use`
 
 Claude Code passes the 5-hour and 7-day usage percentages to its [status line](https://code.claude.com/docs/en/statusline). The installer sets the status line to `claude-switch statusline`, which saves the latest numbers for the signed-in account and shows a short line like `k · 5h 24% · 7d 41%`. The menu bar app shows them under each account.
 
-- The numbers update while you use Claude Code on that account. An account you haven't used since installing shows "not seen yet", and the menu shows when each figure was last updated.
+- **They update only from terminal `claude`, not the Desktop app's Code tab.** The Code tab runs Claude Code without its terminal interface, so the status line (and the usage numbers that come with it) never runs there, and Claude Code offers no other local source for them. If you work in the Desktop app, type `/usage` in the Code tab for current numbers, or open `claude` in Terminal and send a message to refresh the menu.
+- The numbers update while you use `claude` on that account. An account you haven't used in Terminal since installing shows "not recorded yet". The menu shows when each figure was last updated and flags figures older than 30 minutes as possibly out of date.
 - Nothing is fetched from the network, and no login token is used. It only records what Claude Code already hands to the status line.
 - Claude Code provides these numbers for Pro, Max and Ultra plans, after the first reply in a session.
 - If you already have your own status line, the installer leaves it alone and prints a line you can add to it.

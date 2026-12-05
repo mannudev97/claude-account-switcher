@@ -80,6 +80,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 menu.addItem(disabled("No saved accounts yet"))
             } else {
                 menu.addItem(disabled("Switch to"))
+                let hint = disabled("Usage updates when you use `claude` in Terminal, not the Desktop app")
+                hint.toolTip = "The Desktop app's Code tab doesn't pass usage to other tools. There, type /usage."
+                menu.addItem(hint)
                 for p in state.profiles {
                     let title = p.accountHint.map { "\(p.name)  (\($0))" } ?? p.name
                     let item = NSMenuItem(title: title, action: #selector(switchTo(_:)), keyEquivalent: "")
@@ -113,12 +116,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// "5-hour: 23% · resets 3:40 PM" etc. Numbers come from Claude Code's status line.
     private func usageLines(_ usage: Usage?) -> [String] {
-        guard let usage else { return ["usage: not seen yet (use Claude Code on this account)"] }
+        guard let usage else { return ["usage: not recorded yet (run `claude` in Terminal on this account)"] }
         let now = Date()
         func line(_ label: String, _ w: UsageWindow?, _ format: String) -> String? {
             guard let w else { return nil }
             let reset = Date(timeIntervalSince1970: w.resets_at)
-            if reset <= now { return "\(label): reset, 0% used" }
+            // After a reset we don't know how much was used since (e.g. in the Desktop app).
+            if reset <= now { return "\(label): window reset, new usage not recorded yet" }
             let f = DateFormatter()
             f.dateFormat = Calendar.current.isDateInToday(reset) ? "h:mm a" : format
             return "\(label): \(Int(w.used_percentage.rounded()))% used · resets \(f.string(from: reset))"
@@ -127,7 +131,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .compactMap { $0 }
         let ago = RelativeDateTimeFormatter().localizedString(
             for: Date(timeIntervalSince1970: usage.updatedAt / 1000), relativeTo: now)
-        lines.append("updated \(ago)")
+        let updated = Date(timeIntervalSince1970: usage.updatedAt / 1000)
+        // Older than 30 minutes: probably out of date (Desktop app use isn't counted).
+        lines.append(now.timeIntervalSince(updated) > 30 * 60 ? "updated \(ago), may be out of date" : "updated \(ago)")
         return lines
     }
 
