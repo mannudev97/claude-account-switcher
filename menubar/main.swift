@@ -80,9 +80,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 menu.addItem(disabled("No saved accounts yet"))
             } else {
                 menu.addItem(disabled("Switch to"))
-                let hint = disabled("Usage updates when you use `claude` in Terminal, not the Desktop app")
-                hint.toolTip = "The Desktop app's Code tab doesn't pass usage to other tools. There, type /usage."
-                menu.addItem(hint)
                 for p in state.profiles {
                     let title = p.accountHint.map { "\(p.name)  (\($0))" } ?? p.name
                     let item = NSMenuItem(title: title, action: #selector(switchTo(_:)), keyEquivalent: "")
@@ -104,6 +101,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         menu.addItem(.separator())
+        let check = action("Check Usage in Terminal", #selector(checkUsage))
+        check.toolTip = "Opens Claude Code's /usage for the account it's signed into. "
+            + "The Desktop app's Code tab doesn't pass usage to the menu, so the numbers above only update from Terminal."
+        check.isEnabled = busyText == nil
+        menu.addItem(check)
         menu.addItem(action("Save Current Account As…", #selector(saveCurrent)))
         menu.addItem(action("Show Last Switch Log", #selector(showLog)))
         let login = action("Open at Login", #selector(toggleLogin(_:)))
@@ -190,6 +192,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let (code, out) = runCLI(["save", name])
         show(code == 0 ? "Saved" : "Save failed", out)
+    }
+
+    /// Opens Terminal running `claude "/usage"` for the signed-in account. Uses a .command file,
+    /// so it needs no permission to control Terminal. Falls back to the Desktop app's bundled
+    /// Claude Code if `claude` isn't on your PATH.
+    @objc private func checkUsage() {
+        let dir = supportDir.appendingPathComponent("usage-check")
+        let script = supportDir.appendingPathComponent("check-usage.command")
+        let body = """
+        #!/bin/zsh -l
+        clear
+        echo "Claude Code usage for the account it's signed into. Type /exit (or close the window) when done."
+        echo "Sending any message here also refreshes the numbers in the menu bar."
+        echo
+        CLAUDE="$(command -v claude)"
+        if [ -z "$CLAUDE" ]; then
+          CLAUDE="$(ls -t "$HOME/Library/Application Support/Claude/claude-code"/*/*/claude.app/Contents/MacOS/claude 2>/dev/null | head -1)"
+        fi
+        if [ -z "$CLAUDE" ]; then
+          echo "Claude Code wasn't found. In the Claude app's Code tab, type /usage instead."
+          exit 1
+        fi
+        mkdir -p "\(dir.path)" && cd "\(dir.path)"
+        exec "$CLAUDE" "/usage"
+
+        """
+        do {
+            try FileManager.default.createDirectory(at: supportDir, withIntermediateDirectories: true)
+            try body.write(to: script, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+            p.arguments = ["-a", "Terminal", script.path]
+            try p.run()
+        } catch {
+            show("Couldn't open Terminal", error.localizedDescription)
+        }
     }
 
     @objc private func showLog() {

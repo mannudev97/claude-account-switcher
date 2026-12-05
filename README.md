@@ -80,6 +80,7 @@ The installer builds **Claude Account Switcher** into `~/Applications` and start
 - which account Claude Code is signed into,
 - your saved accounts (a check mark shows the active one). Click one to switch: it asks first, then closes the Claude app, switches and reopens it,
 - under each account, its **5-hour** and **weekly** usage with reset times (see below),
+- **Check Usage in Terminal**: opens Terminal with Claude Code's `/usage` for the signed-in account. It works even if you only use the Desktop app (it falls back to the app's built-in Claude Code),
 - **Save Current Account As…**, **Show Last Switch Log**, **Open at Login** and **Help**.
 
 It's a small Swift app (`menubar/main.swift`) that runs the same `claude-switch` commands, so it never touches login tokens itself and makes no network requests. It's compiled on your own Mac and ad-hoc signed, so macOS doesn't block it as a download from an unknown developer. Building it needs Apple's command line tools (`xcode-select --install`); without them the installer skips it and everything else still works. It needs macOS 13 or later.
@@ -129,7 +130,7 @@ Restart any terminal `claude` sessions yourself after a switch. If you use `use`
 
 Claude Code passes the 5-hour and 7-day usage percentages to its [status line](https://code.claude.com/docs/en/statusline). The installer sets the status line to `claude-switch statusline`, which saves the latest numbers for the signed-in account and shows a short line like `k · 5h 24% · 7d 41%`. The menu bar app shows them under each account.
 
-- **They update only from terminal `claude`, not the Desktop app's Code tab.** The Code tab runs Claude Code without its terminal interface, so the status line (and the usage numbers that come with it) never runs there, and Claude Code offers no other local source for them. If you work in the Desktop app, type `/usage` in the Code tab for current numbers, or open `claude` in Terminal and send a message to refresh the menu.
+- **They update only from terminal `claude`, not the Desktop app's Code tab.** The Code tab runs Claude Code without its terminal interface, so the status line (and the usage numbers that come with it) never runs there, and Claude Code offers no other local source for them. If you work in the Desktop app, click **Check Usage in Terminal** in the menu (or type `/usage` in the Code tab) for current numbers. Sending a message in that Terminal window also refreshes the menu.
 - The numbers update while you use `claude` on that account. An account you haven't used in Terminal since installing shows "not recorded yet". The menu shows when each figure was last updated and flags figures older than 30 minutes as possibly out of date.
 - Nothing is fetched from the network, and no login token is used. It only records what Claude Code already hands to the status line.
 - Claude Code provides these numbers for Pro, Max and Ultra plans, after the first reply in a session.
