@@ -6,6 +6,7 @@
 
 import * as core from "./core.js";
 import * as app from "./app.js";
+import { setup } from "./setup.js";
 
 const HELP = `claude-switch — switch between your own Claude Code accounts on macOS
 Your conversations and memory stay on this Mac; by default only the login changes.
@@ -15,6 +16,9 @@ Quick switch:
                                and reopen it (same as: use <name> --restart)
 
 Commands:
+  setup                        after installing: register with Claude Code, turn
+                               on usage tracking, build the menu bar app
+                               flags: --no-mcp --no-statusline --no-menubar
   list [--json]                show saved profiles (* = active)
   info                         show the signed-in account and Keychain status
   save   <name> [flags]        save the signed-in account as a profile
@@ -109,6 +113,13 @@ async function main(): Promise<void> {
       break;
     case "delete":
       console.log(await core.deleteProfile(need("delete <name> [--force]"), flags.has("--force")));
+      break;
+    case "setup":
+      await setup({
+        mcp: !flags.has("--no-mcp"),
+        statusLine: !flags.has("--no-statusline"),
+        menuBar: !flags.has("--no-menubar"),
+      });
       break;
     case "statusline": {
       // Claude Code's status line command: records usage, prints one short line.

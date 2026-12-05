@@ -1,6 +1,6 @@
 {
   "name": "claude-account-switcher",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Switch between your own Claude Code accounts on macOS without losing conversations or memory (CLI + MCP server)",
   "type": "module",
   "bin": {
@@ -41,6 +41,8 @@
   ],
   "files": [
     "dist/*.js",
+    "menubar/main.swift",
+    "menubar/build.sh",
     "README.md",
     "LICENSE"
   ],

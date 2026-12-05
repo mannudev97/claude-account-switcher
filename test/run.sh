@@ -218,6 +218,21 @@ else
   echo "  skip menu bar app compiles (no swiftc)"
 fi
 
+echo "11. Setup (what install.sh and npm install -g run)"
+# No real `claude` CLI in PATH: setup must use its own safe JSON merge.
+SPATH="/usr/bin:/bin:$(dirname "$(command -v node)")"
+OUT="$(PATH="$SPATH" node "$ROOT/dist/cli.js" setup --no-menubar 2>&1)"
+ok "MCP server added to ~/.claude.json" 'python3 -c "import json,os;d=json.load(open(os.path.expanduser(\"~/.claude.json\")));assert d[\"mcpServers\"][\"claude-account-switcher\"][\"args\"][0].endswith(\"dist/server.js\") and \"mine\" in d[\"mcpServers\"]"'
+ok "status line set"                    'python3 -c "import json,os;c=json.load(open(os.path.expanduser(\"~/.claude/settings.json\")))[\"statusLine\"][\"command\"];assert c.endswith(\"cli.js\\\" statusline\")"'
+OUT="$(PATH="$SPATH" node "$ROOT/dist/cli.js" setup --no-menubar 2>&1)"
+ok "second run: already set"            '[[ "$OUT" == *"Already set"* ]]'
+python3 -c "import json,os;p=os.path.expanduser('~/.claude/settings.json');json.dump({'statusLine':{'type':'command','command':'my-own-line'}},open(p,'w'))"
+OUT="$(PATH="$SPATH" node "$ROOT/dist/cli.js" setup --no-menubar --no-mcp 2>&1)"
+ok "own status line left alone"         'grep -q my-own-line "$HOME/.claude/settings.json" && [[ "$OUT" == *"left alone"* ]]'
+PACK="$(cd "$ROOT" && npm pack --dry-run --json 2>/dev/null)"
+ok "npm package has menu bar sources"   '[[ "$PACK" == *menubar/main.swift* && "$PACK" == *menubar/build.sh* && "$PACK" == *dist/setup.js* ]]'
+ok "npm package has no tests or src"    '[[ "$PACK" != *test/run.sh* && "$PACK" != *src/core.ts* ]]'
+
 [[ "$T" == */cas-test.* ]] && rm -rf "$T"
 echo
 echo "$PASS passed, $FAIL failed"

@@ -12,7 +12,7 @@ import * as core from "./core.js";
 import * as app from "./app.js";
 
 const server = new Server(
-  { name: "claude-account-switcher", version: "0.6.0" },
+  { name: "claude-account-switcher", version: "0.7.0" },
   { capabilities: { tools: {} } },
 );
 
